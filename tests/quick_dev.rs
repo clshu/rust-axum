@@ -10,6 +10,7 @@ async fn quick_dev() -> Result<()> {
 
     hc.do_get("/hello").await?.print().await?;
     hc.do_get("/hello2?name=Bobby").await?.print().await?;
+    hc.do_get("/dist").await?.print().await?;
 
     Ok(())
 }

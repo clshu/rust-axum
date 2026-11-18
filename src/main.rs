@@ -3,11 +3,16 @@ use axum::extract::Query;
 use axum::response::{Html, IntoResponse};
 use axum::{Router, routing::get};
 use serde::Deserialize;
+use tower_http::services::{ServeDir, ServeFile};
 
 #[tokio::main]
 async fn main() {
-    // build our application with a single route
-    let app = Router::new().merge(routes_hello());
+    let serve_dir = ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html"));
+
+    // Build the application with its routes and static file fallback.
+    let app = Router::new()
+        .merge(routes_hello())
+        .fallback_service(serve_dir);
 
     // run our app with hyper, listening globally on port 8080
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
