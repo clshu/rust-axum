@@ -1,12 +1,16 @@
 #![allow(unused)]
-use axum::extract::Query;
+pub use self::error::{Error, Result};
+
+use axum::extract::{Path, Query};
 use axum::response::{Html, IntoResponse};
 use axum::{Router, routing::get};
 use serde::Deserialize;
 use tower_http::services::{ServeDir, ServeFile};
 
+mod error;
+
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<()> {
     let serve_dir = ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html"));
 
     // Build the application with its routes and static file fallback.
@@ -20,13 +24,15 @@ async fn main() {
         .unwrap();
     println!("->> LISTENING on 127.0.0.1:8080");
     axum::serve(listener, app).await.unwrap();
+
+    Ok(())
 }
 
 // region:    --- Routes Hello
 fn routes_hello() -> Router {
     Router::new()
         .route("/hello", get(handler_hello))
-        .route("/hello2", get(handler_hello2))
+        .route("/hello2/{name}", get(handler_hello2))
 }
 
 // endregion: --- Routes Hello
@@ -39,16 +45,15 @@ struct HelloParams {
 }
 
 async fn handler_hello(Query(params): Query<HelloParams>) -> impl IntoResponse {
-    println!("--> {:<12} - handler_hello", "HANDLER");
+    println!("->> {:<12} - handler_hello - {params:?}", "HANDLER");
 
     let name = params.name.as_deref().unwrap_or("World");
-    Html("Hello, <strong>World!<strong>")
+    Html(format!("Hello, <strong>{name}!<strong>"))
 }
 
-async fn handler_hello2(Query(params): Query<HelloParams>) -> impl IntoResponse {
-    println!("--> {:<12} - handler_hello2 - {params:?}", "HANDLER");
+async fn handler_hello2(Path(name): Path<String>) -> impl IntoResponse {
+    println!("->> {:<12} - handler_hello2 - {name:?}", "HANDLER");
 
-    let name = params.name.as_deref().unwrap_or("World");
     Html(format!("Hello, <strong>{name}!<strong>"))
 }
 
