@@ -8,6 +8,7 @@ use serde::Deserialize;
 use tower_http::services::{ServeDir, ServeFile};
 
 mod error;
+mod web;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -16,6 +17,7 @@ async fn main() -> Result<()> {
     // Build the application with its routes and static file fallback.
     let app = Router::new()
         .merge(routes_hello())
+        .merge(web::routes_login::routes())
         .fallback_service(serve_dir);
 
     // run our app with hyper, listening globally on port 8080
