@@ -2,9 +2,11 @@
 pub use self::error::{Error, Result};
 
 use axum::extract::{Path, Query};
-use axum::response::{Html, IntoResponse};
+use axum::middleware;
+use axum::response::{Html, IntoResponse, Response};
 use axum::{Router, routing::get};
 use serde::Deserialize;
+use tower_cookies::CookieManagerLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
 mod error;
@@ -18,6 +20,8 @@ async fn main() -> Result<()> {
     let app = Router::new()
         .merge(routes_hello())
         .merge(web::routes_login::routes())
+        .layer(middleware::map_response(main_response_mapper))
+        .layer(CookieManagerLayer::new())
         .fallback_service(serve_dir);
 
     // run our app with hyper, listening globally on port 8080
@@ -29,6 +33,17 @@ async fn main() -> Result<()> {
 
     Ok(())
 }
+
+// region:    --- Main Response Mapper
+async fn main_response_mapper(res: Response) -> Response {
+    println!("->> {:<12} - main_response_mapper", "RES_MAPPER");
+
+    println!();
+
+    res
+}
+
+// endregion: --- Main Response Mapper
 
 // region:    --- Routes Hello
 fn routes_hello() -> Router {
