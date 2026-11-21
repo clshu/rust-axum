@@ -2,13 +2,15 @@
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;
 
-pub async fn establish_connection(db_url: &str) -> anyhow::Result<PgPool> {
+use crate::config::Config;
+
+pub async fn establish_connection(config: &Config) -> anyhow::Result<PgPool> {
     // Production-ready pool configuration
     let pool = PgPoolOptions::new()
-        .max_connections(50)
-        .acquire_timeout(Duration::from_secs(3))
+        .max_connections(config.db_max_connection)
+        .acquire_timeout(Duration::from_secs(config.db_idle_timeout))
         .idle_timeout(Duration::from_secs(10))
-        .connect(db_url)
+        .connect(&config.db_url)
         .await?;
 
     Ok(pool)

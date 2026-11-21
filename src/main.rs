@@ -1,4 +1,6 @@
 #![allow(unused)]
+use crate::model::ModelController;
+
 pub use self::error::{Error, Result};
 
 use anyhow;
@@ -13,6 +15,8 @@ use tower_http::services::{ServeDir, ServeFile};
 mod config;
 mod db;
 mod error;
+mod model;
+mod util;
 mod web;
 
 #[tokio::main]
@@ -22,7 +26,7 @@ async fn main() -> Result<()> {
     let cfg = config::build().expect("Read env var failed!");
     println!("{:?}", cfg);
 
-    let pg_pool = db::establish_connection(&cfg.db_url)
+    let mc = ModelController::new(&cfg)
         .await
         .expect("DB Connection failed");
 

@@ -5,8 +5,8 @@ use std::error::Error;
 pub struct Config {
     pub app_secret: String,
     pub db_max_connection: u32,
-    pub db_acquire_timeout: u32,
-    pub db_idle_timeout: u32,
+    pub db_acquire_timeout: u64,
+    pub db_idle_timeout: u64,
     pub db_url: String,
 }
 
