@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use time::OffsetDateTime;
@@ -9,7 +10,7 @@ use crate::model::ModelController;
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Ticket {
     pub id: Uuid,
-    pub title: Option<String>,
+    pub title: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -19,11 +20,11 @@ pub struct Ticket {
 /// Payload for creating a ticket; `id` and timestamps are set by the DB defaults.
 #[derive(Debug, Deserialize)]
 pub struct TicketForCreate {
-    pub title: Option<String>,
+    pub title: String,
 }
 
 impl ModelController {
-    pub async fn create_ticket(&self, tc: &TicketForCreate) -> anyhow::Result<Ticket> {
+    pub async fn create_ticket(&self, tc: &TicketForCreate) -> Result<Ticket> {
         let ticket = sqlx::query_as::<_, Ticket>(
             r#"
             INSERT INTO tickets (title)
@@ -33,7 +34,61 @@ impl ModelController {
         )
         .bind(&tc.title)
         .fetch_one(&self.pg_pool)
-        .await?;
+        .await
+        .map_err(|e| Error::TicketCreateFail { msg: e.to_string() })?;
+
+        Ok(ticket)
+    }
+
+    pub async fn get_ticket_by_id(&self, id: Uuid) -> Result<Ticket> {
+        let ticket = sqlx::query_as::<_, Ticket>(
+            r#"
+            SELECT id, title, created_at, updated_at
+            FROM tickets
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_one(&self.pg_pool)
+        .await
+        .map_err(|e| Error::TicketGetByIdFail {
+            id: id.to_string(),
+            msg: e.to_string(),
+        })?;
+
+        Ok(ticket)
+    }
+
+    pub async fn list_tickets(&self) -> Result<Vec<Ticket>> {
+        let tickets = sqlx::query_as::<_, Ticket>(
+            r#"
+            SELECT id, title, created_at, updated_at
+            FROM tickets
+            ORDER BY created_at
+            "#,
+        )
+        .fetch_all(&self.pg_pool)
+        .await
+        .map_err(|e| Error::TicketListFail { msg: e.to_string() })?;
+
+        Ok(tickets)
+    }
+
+    pub async fn delete_ticket(&self, id: Uuid) -> Result<Ticket> {
+        let ticket = sqlx::query_as::<_, Ticket>(
+            r#"
+            DELETE FROM tickets
+            WHERE id = $1
+            RETURNING id, title, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .fetch_one(&self.pg_pool)
+        .await
+        .map_err(|e| Error::TicketDeleteFail {
+            id: id.to_string(),
+            msg: e.to_string(),
+        })?;
 
         Ok(ticket)
     }

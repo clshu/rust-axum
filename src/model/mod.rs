@@ -2,7 +2,8 @@ use crate::config::Config;
 use crate::db;
 use sqlx::PgPool;
 
-mod ticket;
+pub mod ticket;
+#[derive(Clone)]
 pub struct ModelController {
     pub pg_pool: PgPool,
     pub cfg: Config,

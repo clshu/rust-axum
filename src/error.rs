@@ -6,7 +6,12 @@ pub type Result<T> = core::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
     LoginFail,
-    HashPasswordFail,
+
+    // -- Model --
+    TicketCreateFail { msg: String },
+    TicketGetByIdFail { id: String, msg: String },
+    TicketListFail { msg: String },
+    TicketDeleteFail { id: String, msg: String },
 }
 
 impl IntoResponse for Error {

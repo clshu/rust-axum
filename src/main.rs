@@ -32,9 +32,12 @@ async fn main() -> Result<()> {
     let app = Router::new()
         .merge(routes_hello())
         .merge(web::routes_login::routes())
+        .nest("/api", web::routes_ticket::routes(mc.clone()))
         .layer(middleware::map_response(main_response_mapper))
         .layer(CookieManagerLayer::new())
-        .fallback_service(serve_dir);
+        .fallback_service(serve_dir); // region:    --- Section
+
+    // endregion: --- Section
 
     // run our app with hyper, listening globally on port 8080
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
