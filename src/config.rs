@@ -4,6 +4,7 @@ use std::error::Error;
 #[derive(Debug, Clone)]
 pub struct Config {
     pub app_secret: String,
+    pub jwt_ttl_secs: u64,
     pub db_max_connection: u32,
     pub db_acquire_timeout: u64,
     pub db_idle_timeout: u64,
@@ -22,6 +23,7 @@ pub fn build() -> Result<Config, Box<dyn Error>> {
 
     Ok(Config {
         app_secret: get_env("APP_SECRET")?,
+        jwt_ttl_secs: get_env_parse("JWT_TTL_SECS")?,
         db_max_connection: get_env_parse("DB_MAX_CONNECTION")?,
         db_acquire_timeout: get_env_parse("DB_ACQUIRE_TIMEOUT")?,
         db_idle_timeout: get_env_parse("DB_IDLE_TIMEOUT")?,

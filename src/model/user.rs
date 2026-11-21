@@ -19,6 +19,15 @@ pub struct User {
     pub updated_at: OffsetDateTime,
 }
 
+/// Row of the `users` table including the password hash.
+/// Internal use only (e.g. login verification) — not Serialize, so it can't leak into a response.
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct UserWithPassword {
+    pub id: Uuid,
+    pub username: String,
+    pub password: String,
+}
+
 /// Payload for creating a user; `id` and timestamps are set by the DB defaults.
 #[derive(Debug, Deserialize)]
 pub struct UserForCreate {
@@ -75,6 +84,25 @@ impl ModelController {
         .await
         .map_err(|e| Error::UserGetByIdFail {
             id: id.to_string(),
+            msg: e.to_string(),
+        })?;
+
+        Ok(user)
+    }
+
+    pub async fn get_user_by_username(&self, username: &str) -> Result<UserWithPassword> {
+        let user = sqlx::query_as::<_, UserWithPassword>(
+            r#"
+            SELECT id, username, password
+            FROM users
+            WHERE username = $1
+            "#,
+        )
+        .bind(username)
+        .fetch_one(&self.pg_pool)
+        .await
+        .map_err(|e| Error::UserGetByUsernameFail {
+            username: username.to_string(),
             msg: e.to_string(),
         })?;
 

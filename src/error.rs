@@ -6,6 +6,7 @@ pub type Result<T> = core::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
     LoginFail,
+    TokenGenerateFail { msg: String },
 
     // -- Model --
     TicketCreateFail { msg: String },
@@ -16,6 +17,7 @@ pub enum Error {
     UserPasswordHashFail { msg: String },
     UserCreateFail { msg: String },
     UserGetByIdFail { id: String, msg: String },
+    UserGetByUsernameFail { username: String, msg: String },
     UserListFail { msg: String },
     UserDeleteFail { id: String, msg: String },
 }

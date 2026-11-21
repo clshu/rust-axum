@@ -1,8 +1,11 @@
+use crate::model::ModelController;
+use crate::util::{jwt, password};
 use crate::{Error, Result, web};
+use axum::extract::State;
 use axum::{Json, Router, routing::post};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use tower_cookies::{Cookie, Cookies};
+use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
 struct LoginPayload {
@@ -10,24 +13,47 @@ struct LoginPayload {
     password: String,
 }
 
-pub fn routes() -> Router {
-    Router::new().route("/api/login", post(api_login))
+#[derive(Debug, Serialize)]
+struct LoginReturn {
+    id: Uuid,
+    username: String,
+    jwt_token: String,
 }
 
-async fn api_login(cookies: Cookies, payload: Json<LoginPayload>) -> Result<Json<Value>> {
+pub fn routes(mc: ModelController) -> Router {
+    Router::new()
+        .route("/api/login", post(api_login))
+        .with_state(mc)
+}
+
+async fn api_login(
+    State(mc): State<ModelController>,
+    cookies: Cookies,
+    Json(payload): Json<LoginPayload>,
+) -> Result<Json<LoginReturn>> {
     println!("->> {:<12} - api_login", "HANDLER");
 
-    if payload.username != "demo1" || payload.password != "hello" {
+    // -- Find the user. Unknown username and wrong password both yield LoginFail,
+    //    so the response doesn't reveal which usernames exist.
+    let user = mc
+        .get_user_by_username(&payload.username)
+        .await
+        .map_err(|_| Error::LoginFail)?;
+
+    // -- Verify the password against the stored Argon2 hash.
+    if !password::compare_password(&payload.password, &user.password) {
         return Err(Error::LoginFail);
     }
 
-    cookies.add(Cookie::new(web::AUTH_TOKEN, "user-1.exp.sign"));
+    // -- Issue the JWT.
+    let jwt_token = jwt::generate_token(&mc.cfg, &user.id.to_string(), mc.cfg.jwt_ttl_secs)
+        .map_err(|e| Error::TokenGenerateFail { msg: e.to_string() })?;
 
-    let body = Json(json!({
-      "result": {
-        "success": true
-      }
-    }));
+    cookies.add(Cookie::new(web::AUTH_TOKEN, jwt_token.clone()));
 
-    Ok(body)
+    Ok(Json(LoginReturn {
+        id: user.id,
+        username: user.username,
+        jwt_token,
+    }))
 }

@@ -31,7 +31,7 @@ async fn main() -> Result<()> {
 
     let app = Router::new()
         .merge(routes_hello())
-        .merge(web::routes_login::routes())
+        .merge(web::routes_login::routes(mc.clone()))
         .nest(
             "/api",
             web::routes_ticket::routes(mc.clone()).merge(web::routes_user::routes(mc.clone())),

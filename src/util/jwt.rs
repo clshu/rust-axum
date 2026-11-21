@@ -54,6 +54,7 @@ mod tests {
     fn test_config(secret: &str) -> Config {
         Config {
             app_secret: secret.to_string(),
+            jwt_ttl_secs: DEFAULT_TTL_SECS,
             db_max_connection: 1,
             db_acquire_timeout: 1,
             db_idle_timeout: 1,
@@ -67,7 +68,7 @@ mod tests {
         let token = generate_token(&config, "user-123", DEFAULT_TTL_SECS)?;
         let claims = validate_token(&config, &token)?;
         assert_eq!(claims.sub, "user-123");
-        assert_eq!(claims.exp - claims.iat, DEFAULT_TTL_SECS);
+        assert_eq!(claims.exp - claims.iat, config.jwt_ttl_secs);
         Ok(())
     }
 
