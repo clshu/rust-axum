@@ -1,6 +1,7 @@
 #![allow(unused)]
 pub use self::error::{Error, Result};
 
+use anyhow;
 use axum::extract::{Path, Query};
 use axum::middleware;
 use axum::response::{Html, IntoResponse, Response};
@@ -9,6 +10,8 @@ use serde::Deserialize;
 use tower_cookies::CookieManagerLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
+mod config;
+mod db;
 mod error;
 mod web;
 
@@ -16,7 +19,13 @@ mod web;
 async fn main() -> Result<()> {
     let serve_dir = ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html"));
 
-    // Build the application with its routes and static file fallback.
+    let cfg = config::build().expect("Read env var failed!");
+    println!("{:?}", cfg);
+
+    let pg_pool = db::establish_connection(&cfg.db_url)
+        .await
+        .expect("DB Connection failed");
+
     let app = Router::new()
         .merge(routes_hello())
         .merge(web::routes_login::routes())
