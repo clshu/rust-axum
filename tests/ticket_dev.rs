@@ -28,8 +28,10 @@ async fn ticket_dev() -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("GET /api/tickets did not return a JSON array"))?;
     assert!(!tickets.is_empty(), "expected at least one ticket");
 
+    // -- Keep only the tickets created by this test (the table may hold other entries).
     let ids: Vec<String> = tickets
         .iter()
+        .filter(|t| t["title"].as_str().is_some_and(|title| titles.contains(&title)))
         .map(|t| {
             t["id"]
                 .as_str()
@@ -37,15 +39,21 @@ async fn ticket_dev() -> Result<()> {
                 .ok_or_else(|| anyhow::anyhow!("ticket without string id: {t}"))
         })
         .collect::<Result<_>>()?;
+    assert!(
+        ids.len() >= titles.len(),
+        "expected at least {} test tickets, found {}",
+        titles.len(),
+        ids.len()
+    );
 
-    // -- Get the first ticket by id.
+    // -- Get the first test ticket by id.
     let first_id = &ids[0];
     let res = hc.do_get(&format!("/api/tickets/{first_id}")).await?;
     res.print().await?;
     assert!(res.status().is_success(), "get by id should succeed");
     assert_eq!(res.json_value::<String>("/id")?, *first_id);
 
-    // -- Delete every ticket.
+    // -- Delete the test tickets only.
     for id in &ids {
         let res = hc.do_delete(&format!("/api/tickets/{id}")).await?;
         res.print().await?;
@@ -65,19 +73,6 @@ async fn ticket_dev() -> Result<()> {
     assert!(
         !res.status().is_success(),
         "delete after delete should fail"
-    );
-
-    // -- List all tickets again: should be an empty array.
-    let res = hc.do_get("/api/tickets").await?;
-    res.print().await?;
-    assert!(res.status().is_success(), "list should succeed");
-    let tickets = res.json_body()?;
-    let tickets = tickets
-        .as_array()
-        .ok_or_else(|| anyhow::anyhow!("GET /api/tickets did not return a JSON array"))?;
-    assert!(
-        tickets.is_empty(),
-        "expected no tickets after deleting all, got {tickets:?}"
     );
 
     Ok(())

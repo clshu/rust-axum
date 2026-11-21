@@ -10,11 +10,12 @@ async fn user_dev() -> Result<()> {
     let hc = httpc_test::new_client(URL)?;
 
     // -- Create users.
-    for (username, password) in [
+    let test_users = [
         ("user_aaa", "welcome_aaa"),
         ("user_bbb", "welcome_bbb"),
         ("user_ccc", "welcome_ccc"),
-    ] {
+    ];
+    for (username, password) in test_users {
         let res = hc
             .do_post(
                 "/api/users",
@@ -25,7 +26,10 @@ async fn user_dev() -> Result<()> {
             )
             .await?;
         res.print().await?;
-        assert!(res.status().is_success(), "create {username} should succeed");
+        assert!(
+            res.status().is_success(),
+            "create {username} should succeed"
+        );
         assert_eq!(res.json_value::<String>("/username")?, username);
 
         // The password (or its hash) must never be returned.
@@ -61,8 +65,14 @@ async fn user_dev() -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("GET /api/users did not return a JSON array"))?;
     assert!(!users.is_empty(), "expected at least one user");
 
+    // -- Keep only the users created by this test (the table may hold other entries).
     let ids: Vec<String> = users
         .iter()
+        .filter(|u| {
+            u["username"]
+                .as_str()
+                .is_some_and(|name| test_users.iter().any(|(username, _)| *username == name))
+        })
         .map(|u| {
             u["id"]
                 .as_str()
@@ -70,15 +80,20 @@ async fn user_dev() -> Result<()> {
                 .ok_or_else(|| anyhow::anyhow!("user without string id: {u}"))
         })
         .collect::<Result<_>>()?;
+    assert_eq!(
+        ids.len(),
+        test_users.len(),
+        "expected exactly one listed user per test username"
+    );
 
-    // -- Get the first user by id.
+    // -- Get the first test user by id.
     let first_id = &ids[0];
     let res = hc.do_get(&format!("/api/users/{first_id}")).await?;
     res.print().await?;
     assert!(res.status().is_success(), "get by id should succeed");
     assert_eq!(res.json_value::<String>("/id")?, *first_id);
 
-    // -- Delete every user.
+    // -- Delete the test users only.
     for id in &ids {
         let res = hc.do_delete(&format!("/api/users/{id}")).await?;
         res.print().await?;
@@ -98,19 +113,6 @@ async fn user_dev() -> Result<()> {
     assert!(
         !res.status().is_success(),
         "delete after delete should fail"
-    );
-
-    // -- List all users again: should be an empty array.
-    let res = hc.do_get("/api/users").await?;
-    res.print().await?;
-    assert!(res.status().is_success(), "list should succeed");
-    let users = res.json_body()?;
-    let users = users
-        .as_array()
-        .ok_or_else(|| anyhow::anyhow!("GET /api/users did not return a JSON array"))?;
-    assert!(
-        users.is_empty(),
-        "expected no users after deleting all, got {users:?}"
     );
 
     Ok(())
