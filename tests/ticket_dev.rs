@@ -9,32 +9,15 @@ const URL: &str = "http://localhost:8080";
 async fn ticket_dev() -> Result<()> {
     let hc = httpc_test::new_client(URL)?;
 
-    let req_ticket = hc.do_post(
-        "/api/tickets",
-        json!({
-           "title": "Ticket AAA"
-        }),
-    );
-
-    req_ticket.await?.print().await?;
-
-    let req_ticket = hc.do_post(
-        "/api/tickets",
-        json!({
-           "title": "Ticket BBB"
-        }),
-    );
-
-    req_ticket.await?.print().await?;
-
-    let req_ticket = hc.do_post(
-        "/api/tickets",
-        json!({
-           "title": "Ticket CCC"
-        }),
-    );
-
-    req_ticket.await?.print().await?;
+    // -- Create tickets.
+    let titles = ["Ticket AAA", "Ticket BBB", "Ticket CCC"];
+    for title in titles {
+        let res = hc
+            .do_post("/api/tickets", json!({ "title": title }))
+            .await?;
+        res.print().await?;
+        assert!(res.status().is_success(), "create {title} should succeed");
+    }
 
     // -- List all tickets and keep the result.
     let res = hc.do_get("/api/tickets").await?;
