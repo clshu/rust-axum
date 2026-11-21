@@ -32,7 +32,10 @@ async fn main() -> Result<()> {
     let app = Router::new()
         .merge(routes_hello())
         .merge(web::routes_login::routes())
-        .nest("/api", web::routes_ticket::routes(mc.clone()))
+        .nest(
+            "/api",
+            web::routes_ticket::routes(mc.clone()).merge(web::routes_user::routes(mc.clone())),
+        )
         .layer(middleware::map_response(main_response_mapper))
         .layer(CookieManagerLayer::new())
         .fallback_service(serve_dir); // region:    --- Section

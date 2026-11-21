@@ -12,6 +12,12 @@ pub enum Error {
     TicketGetByIdFail { id: String, msg: String },
     TicketListFail { msg: String },
     TicketDeleteFail { id: String, msg: String },
+
+    UserPasswordHashFail { msg: String },
+    UserCreateFail { msg: String },
+    UserGetByIdFail { id: String, msg: String },
+    UserListFail { msg: String },
+    UserDeleteFail { id: String, msg: String },
 }
 
 impl IntoResponse for Error {

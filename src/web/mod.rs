@@ -4,6 +4,7 @@ use crate::model::ModelController;
 
 pub mod routes_login;
 pub mod routes_ticket;
+pub mod routes_user;
 
 const AUTH_TOKEN: &str = "auth-token";
 

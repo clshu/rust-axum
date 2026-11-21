@@ -3,6 +3,8 @@ use crate::db;
 use sqlx::PgPool;
 
 pub mod ticket;
+pub mod user;
+
 #[derive(Clone)]
 pub struct ModelController {
     pub pg_pool: PgPool,

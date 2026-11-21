@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
@@ -7,12 +5,11 @@ use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 pub type Result<T> = core::result::Result<T, argon2::password_hash::Error>;
 
 /// Hash `password` with Argon2id (default params).
-/// The salt is the current UNIX timestamp in nanoseconds (16 bytes).
+/// A random salt is generated from the OS RNG for every call.
 /// Returns a PHC string (`$argon2id$v=19$m=...,t=...,p=...$<salt>$<hash>`),
 /// which embeds the salt and params, so it is all you need to store.
 pub fn hash_password(password: &str) -> Result<String> {
-    let salt = timestamp_salt();
-    let hash = Argon2::default().hash_password_with_salt(password.as_bytes(), &salt)?;
+    let hash = Argon2::default().hash_password(password.as_bytes())?;
     Ok(hash.to_string())
 }
 
@@ -25,14 +22,6 @@ pub fn compare_password(password: &str, password_hash: &str) -> bool {
     Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()
-}
-
-fn timestamp_salt() -> [u8; 16] {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    nanos.to_be_bytes()
 }
 
 // region:    --- Tests
