@@ -3,7 +3,6 @@ use crate::model::ModelController;
 
 pub use self::error::{Error, Result};
 
-use anyhow;
 use axum::extract::{Path, Query};
 use axum::middleware;
 use axum::response::{Html, IntoResponse, Response};
@@ -26,7 +25,7 @@ async fn main() -> Result<()> {
     let cfg = config::build().expect("Read env var failed!");
     println!("{:?}", cfg);
 
-    let mc = ModelController::new(&cfg)
+    let mc = ModelController::new(cfg)
         .await
         .expect("DB Connection failed");
 
