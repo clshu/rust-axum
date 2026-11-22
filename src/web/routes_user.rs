@@ -9,8 +9,14 @@ use crate::model::user::{User, UserForCreate};
 
 pub fn routes(mc: ModelController) -> Router {
     Router::new()
-        .route("/users", post(create_user).get(list_users))
+        .route("/users", get(list_users))
         .route("/users/{id}", get(get_user_by_id).delete(delete_user))
+        .with_state(mc)
+}
+
+pub fn routes_create_user(mc: ModelController) -> Router {
+    Router::new()
+        .route("/api/users", post(create_user))
         .with_state(mc)
 }
 
