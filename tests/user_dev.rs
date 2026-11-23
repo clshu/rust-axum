@@ -42,5 +42,8 @@ async fn run_user_tests(hc: &Client, users: &[TestUser]) -> Result<()> {
     );
 
     // -- Get by id, delete, and check the deletion.
-    common::check_get_and_delete(hc, "/api/users", &ids).await
+    //    Not the logged-in users[0]: deleting a user deletes its sessions (ON DELETE CASCADE),
+    //    so the next requests would be 401. `run_with_users` deletes it last.
+    let other_ids = common::list_ids(hc, "/api/users", "username", &names[1..]).await?;
+    common::check_get_and_delete(hc, "/api/users", &other_ids).await
 }

@@ -5,6 +5,8 @@ use std::error::Error;
 pub struct Config {
     pub app_secret: String,
     pub jwt_ttl_secs: u64,
+    /// Lifetime of a login session (and its cookie). Optional `SESSION_TTL_SECS`, default 1 hour.
+    pub session_ttl_secs: u64,
     pub db_max_connection: u32,
     pub db_acquire_timeout: u64,
     pub db_idle_timeout: u64,
@@ -24,11 +26,27 @@ pub fn build() -> Result<Config, Box<dyn Error>> {
     Ok(Config {
         app_secret: get_env("APP_SECRET")?,
         jwt_ttl_secs: get_env_parse("JWT_TTL_SECS")?,
+        session_ttl_secs: get_env_parse_or("SESSION_TTL_SECS", DEFAULT_SESSION_TTL_SECS)?,
         db_max_connection: get_env_parse("DB_MAX_CONNECTION")?,
         db_acquire_timeout: get_env_parse("DB_ACQUIRE_TIMEOUT")?,
         db_idle_timeout: get_env_parse("DB_IDLE_TIMEOUT")?,
         db_url: get_env("DB_URL")?,
     })
+}
+
+/// Session lifetime when `SESSION_TTL_SECS` is not set: 1 hour.
+const DEFAULT_SESSION_TTL_SECS: u64 = 60 * 60;
+
+/// Like `get_env_parse`, but `default` when the variable is not set.
+fn get_env_parse_or<T>(name: &str, default: T) -> Result<T, Box<dyn Error>>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    match env::var(name) {
+        Err(env::VarError::NotPresent) => Ok(default),
+        _ => get_env_parse(name),
+    }
 }
 
 fn get_env(name: &str) -> Result<String, Box<dyn Error>> {

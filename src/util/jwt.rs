@@ -55,6 +55,7 @@ mod tests {
         Config {
             app_secret: secret.to_string(),
             jwt_ttl_secs: DEFAULT_TTL_SECS,
+            session_ttl_secs: DEFAULT_TTL_SECS,
             db_max_connection: 1,
             db_acquire_timeout: 1,
             db_idle_timeout: 1,

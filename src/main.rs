@@ -23,14 +23,19 @@ async fn main() -> Result<()> {
     let serve_dir = ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html"));
 
     let cfg = config::build().expect("Read env var failed!");
-    println!("{:?}", cfg);
+    // println!("{:?}", cfg);
 
     let mc = ModelController::new(cfg)
         .await
         .expect("DB Connection failed");
 
-    let routes_api =
-        check_apis(mc.clone()).route_layer(middleware::from_fn(web::mw_auth::mw_require_auth));
+    // Delete expired and revoked sessions at startup, then every hour.
+    model::session::spawn_session_cleanup(mc.clone());
+
+    let routes_api = check_apis(mc.clone()).route_layer(middleware::from_fn_with_state(
+        mc.clone(),
+        web::mw_auth::mw_require_auth,
+    ));
 
     let app = Router::new()
         .merge(routes_hello())

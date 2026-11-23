@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::task::LocalSet;
 use uuid::Uuid;
 
-const URL: &str = "http://localhost:8080";
+pub const URL: &str = "http://localhost:8080";
 
 #[derive(Clone)]
 pub struct TestUser {
@@ -58,9 +58,9 @@ where
     let test_result = local.run_until(test_task).await;
 
     // Without the cookie there was no login, so the test has created nothing to clean up.
-    let data_result = match hc.cookie("auth-token") {
-        Some(_) => cleanup(&hc).await,
-        None => Ok(()),
+    let data_result = match has_auth_cookie(&hc) {
+        true => cleanup(&hc).await,
+        false => Ok(()),
     };
     // The users go last, as `cleanup` needs the login.
     let users_result = delete_remaining_users(&hc, users).await;
@@ -103,6 +103,17 @@ async fn create_user(hc: &Client, user: &TestUser) -> Result<()> {
     Ok(())
 }
 
+/// Whether `hc` holds an unexpired auth cookie, i.e. will send one.
+/// Not `hc.cookie(..)`: it also returns expired cookies, and a cookie deleted by the
+/// server (logout, `Max-Age=0`) stays in the store as expired.
+fn has_auth_cookie(hc: &Client) -> bool {
+    hc.cookie_store()
+        .lock()
+        .unwrap()
+        .iter_unexpired()
+        .any(|c| c.name() == "auth-token")
+}
+
 /// Login as `user`. `hc` keeps the auth cookie for all later requests.
 async fn login(hc: &Client, user: &TestUser) -> Result<()> {
     let TestUser { username, password } = user;
@@ -127,7 +138,7 @@ async fn login(hc: &Client, user: &TestUser) -> Result<()> {
 
 async fn delete_remaining_users(hc: &Client, users: &[TestUser]) -> Result<()> {
     // Setup may have failed before the login, and cleanup needs the cookie.
-    if hc.cookie("auth-token").is_none()
+    if !has_auth_cookie(hc)
         && let Some(user) = users.first()
     {
         login(hc, user).await?;

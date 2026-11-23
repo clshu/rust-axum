@@ -2,6 +2,7 @@ use crate::config::Config;
 use crate::db;
 use sqlx::PgPool;
 
+pub mod session;
 pub mod ticket;
 pub mod user;
 
