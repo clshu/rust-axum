@@ -1,8 +1,7 @@
 mod common;
 
 use anyhow::Result;
-use common::TestUser;
-use httpc_test::Client;
+use common::{AuthClient, TestUser};
 use serde_json::json;
 
 #[tokio::test]
@@ -23,13 +22,13 @@ async fn ticket_dev() -> Result<()> {
     .await
 }
 
-async fn run_ticket_tests(hc: &Client, titles: &[String]) -> Result<()> {
+async fn run_ticket_tests(hc: &AuthClient, titles: &[String]) -> Result<()> {
     // -- Create tickets.
     for title in titles {
         let res = hc
             .do_post("/api/tickets", json!({ "title": title }))
             .await?;
-        res.print().await?;
+        hc.print(&res).await?;
         assert!(res.status().is_success(), "create {title} should succeed");
     }
 

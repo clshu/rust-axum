@@ -1,8 +1,7 @@
 mod common;
 
 use anyhow::Result;
-use common::TestUser;
-use httpc_test::Client;
+use common::{AuthClient, TestUser};
 use serde_json::json;
 
 #[tokio::test]
@@ -18,7 +17,7 @@ async fn user_dev() -> Result<()> {
     common::run_with_users(&users, run_user_tests, async |_| Ok(())).await
 }
 
-async fn run_user_tests(hc: &Client, users: &[TestUser]) -> Result<()> {
+async fn run_user_tests(hc: &AuthClient, users: &[TestUser]) -> Result<()> {
     // -- Creating a duplicate username must fail (unique index on username).
     let res = hc
         .do_post(
@@ -26,7 +25,7 @@ async fn run_user_tests(hc: &Client, users: &[TestUser]) -> Result<()> {
             json!({ "username": users[0].username, "password": "another_password" }),
         )
         .await?;
-    res.print().await?;
+    hc.print(&res).await?;
     assert!(
         !res.status().is_success(),
         "create with duplicate username should fail"
@@ -42,8 +41,7 @@ async fn run_user_tests(hc: &Client, users: &[TestUser]) -> Result<()> {
     );
 
     // -- Get by id, delete, and check the deletion.
-    //    Not the logged-in users[0]: deleting a user deletes its sessions (ON DELETE CASCADE),
-    //    so the next requests would be 401. `run_with_users` deletes it last.
+    //    Not the logged-in users[0]: `run_with_users` deletes it last.
     let other_ids = common::list_ids(hc, "/api/users", "username", &names[1..]).await?;
     common::check_get_and_delete(hc, "/api/users", &other_ids).await
 }

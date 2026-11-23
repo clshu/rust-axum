@@ -20,13 +20,13 @@ pub struct Claims {
 }
 
 /// Generate an HS256-signed JWT for `user_id`, signed with `config.app_secret`,
-/// valid for `ttl_secs` seconds.
-pub fn generate_token(config: &Config, user_id: &str, ttl_secs: u64) -> Result<String> {
+/// valid for `config.jwt_ttl_secs` seconds.
+pub fn generate_token(config: &Config, user_id: &str) -> Result<String> {
     let now = jsonwebtoken::get_current_timestamp();
     let claims = Claims {
         sub: user_id.to_string(),
         iat: now,
-        exp: now + ttl_secs,
+        exp: now + config.jwt_ttl_secs,
     };
     encode(
         &Header::new(Algorithm::HS256),
@@ -55,7 +55,6 @@ mod tests {
         Config {
             app_secret: secret.to_string(),
             jwt_ttl_secs: DEFAULT_TTL_SECS,
-            session_ttl_secs: DEFAULT_TTL_SECS,
             db_max_connection: 1,
             db_acquire_timeout: 1,
             db_idle_timeout: 1,
@@ -66,7 +65,7 @@ mod tests {
     #[test]
     fn test_generate_and_validate() -> Result<()> {
         let config = test_config("test-secret");
-        let token = generate_token(&config, "user-123", DEFAULT_TTL_SECS)?;
+        let token = generate_token(&config, "user-123")?;
         let claims = validate_token(&config, &token)?;
         assert_eq!(claims.sub, "user-123");
         assert_eq!(claims.exp - claims.iat, config.jwt_ttl_secs);
@@ -75,7 +74,7 @@ mod tests {
 
     #[test]
     fn test_wrong_secret_fails() -> Result<()> {
-        let token = generate_token(&test_config("secret-a"), "user-123", DEFAULT_TTL_SECS)?;
+        let token = generate_token(&test_config("secret-a"), "user-123")?;
         assert!(validate_token(&test_config("secret-b"), &token).is_err());
         Ok(())
     }
@@ -96,7 +95,11 @@ mod tests {
             &EncodingKey::from_secret(config.app_secret.as_bytes()).unwrap(),
         )
         .unwrap();
-        assert!(validate_token(&config, &token).is_err());
+        let err = validate_token(&config, &token).unwrap_err();
+        assert_eq!(
+            *err.kind(),
+            jsonwebtoken::errors::ErrorKind::ExpiredSignature
+        );
     }
 }
 // endregion: --- Tests

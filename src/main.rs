@@ -8,7 +8,6 @@ use axum::middleware;
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Router, routing::get};
 use serde::Deserialize;
-use tower_cookies::CookieManagerLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
 mod config;
@@ -29,9 +28,6 @@ async fn main() -> Result<()> {
         .await
         .expect("DB Connection failed");
 
-    // Delete expired and revoked sessions at startup, then every hour.
-    model::session::spawn_session_cleanup(mc.clone());
-
     let routes_api = check_apis(mc.clone()).route_layer(middleware::from_fn_with_state(
         mc.clone(),
         web::mw_auth::mw_require_auth,
@@ -43,7 +39,6 @@ async fn main() -> Result<()> {
         .merge(web::routes_user::routes_create_user(mc.clone()))
         .nest("/api", routes_api)
         .layer(middleware::map_response(main_response_mapper))
-        .layer(CookieManagerLayer::new())
         .fallback_service(serve_dir); // region:    --- Section
 
     // endregion: --- Section
@@ -58,7 +53,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-/// Routes apis that require verifying cookies
+/// Routes apis that require verifying tokens
 fn check_apis(mc: ModelController) -> Router {
     Router::new()
         .merge(web::routes_ticket::routes(mc.clone()))

@@ -1,12 +1,9 @@
 use crate::model::ModelController;
-use crate::util::{password, session};
-use crate::web::AUTH_TOKEN;
+use crate::util::{jwt, password};
 use crate::{Error, Result};
 use axum::extract::State;
 use axum::{Json, Router, routing::post};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tower_cookies::Cookies;
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
@@ -15,24 +12,22 @@ struct LoginPayload {
     password: String,
 }
 
-/// The session token is only in the HttpOnly cookie, never in the body,
-/// so JavaScript can't read it.
+/// `token` is the JWT the client sends back as `Authorization: Bearer <token>`.
 #[derive(Debug, Serialize)]
 struct LoginReturn {
     id: Uuid,
     username: String,
+    token: String,
 }
 
 pub fn routes(mc: ModelController) -> Router {
     Router::new()
         .route("/api/login", post(api_login))
-        .route("/api/logout", post(api_logout))
         .with_state(mc)
 }
 
 async fn api_login(
     State(mc): State<ModelController>,
-    cookies: Cookies,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Json<LoginReturn>> {
     println!("->> {:<12} - api_login", "HANDLER");
@@ -49,29 +44,13 @@ async fn api_login(
         return Err(Error::LoginFail);
     }
 
-    // -- End the session the browser had before, if any: a login always gets a fresh token.
-    if let Some(old) = cookies.get(AUTH_TOKEN) {
-        mc.revoke_session(old.value()).await?;
-    }
-
-    // -- Create the session, and send its token in the cookie.
-    let token = mc.create_session(user.id).await?;
-    cookies.add(session::build_session_cookie(token, mc.cfg.session_ttl_secs));
+    // -- Issue the JWT. Its `exp` claim (now + `JWT_TTL_SECS`) ends the session.
+    let token = jwt::generate_token(&mc.cfg, &user.id.to_string())
+        .map_err(|e| Error::TokenGenerateFail { msg: e.to_string() })?;
 
     Ok(Json(LoginReturn {
         id: user.id,
         username: user.username,
+        token,
     }))
-}
-
-/// Revoke the session and delete the cookie. Succeeds without a session too.
-async fn api_logout(State(mc): State<ModelController>, cookies: Cookies) -> Result<Json<Value>> {
-    println!("->> {:<12} - api_logout", "HANDLER");
-
-    if let Some(cookie) = cookies.get(AUTH_TOKEN) {
-        mc.revoke_session(cookie.value()).await?;
-    }
-    cookies.remove(session::removal_cookie());
-
-    Ok(Json(json!({ "logged_out": true })))
 }
