@@ -1,16 +1,20 @@
-use axum::extract::{Request, State};
+use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::AUTHORIZATION;
+use axum::http::request::Parts;
 use axum::middleware::Next;
 use axum::response::Response;
 use jsonwebtoken::errors::ErrorKind;
+use uuid::Uuid;
 
+use crate::ctx::Ctx;
 use crate::model::ModelController;
 use crate::util::jwt;
 use crate::{Error, Result};
 
 /// Require a valid, unexpired JWT in `Authorization: Bearer <token>` for every route
-/// of the router it is layered on. On success, the token's `jwt::Claims` are put in the
-/// request extensions, so handlers can take them with `Extension<jwt::Claims>`.
+/// of the router it is layered on. On success, a `Ctx` built from the token's claims is put
+/// in the request extensions, so handlers can take it as a `Ctx` argument (see the
+/// `FromRequestParts` impl below).
 pub async fn mw_require_auth(
     State(mc): State<ModelController>,
     mut req: Request,
@@ -33,10 +37,32 @@ pub async fn mw_require_auth(
         _ => Error::AuthTokenInvalidFormat,
     })?;
 
-    req.extensions_mut().insert(claims);
+    // The `sub` claim is the user id.
+    let user_id = Uuid::parse_str(&claims.sub).map_err(|_| Error::AuthTokenInvalidFormat)?;
+
+    req.extensions_mut().insert(Ctx::new(user_id));
 
     Ok(next.run(req).await)
 }
+
+// region:    --- Ctx Extractor
+/// Lets handlers take `ctx: Ctx` as an argument. The `Ctx` is the one `mw_require_auth`
+/// put in the request extensions; if it is missing (the route is not behind that
+/// middleware), the request is rejected.
+impl<S: Send + Sync> FromRequestParts<S> for Ctx {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self> {
+        println!("->> {:<12} - Ctx", "EXTRACTOR");
+
+        parts
+            .extensions
+            .get::<Ctx>()
+            .cloned()
+            .ok_or(Error::AuthFailCtxNotInRequestExt)
+    }
+}
+// endregion: --- Ctx Extractor
 
 /// The token of a `Bearer <token>` header value, if it has the JWT shape:
 /// three non-empty, dot-separated base64url segments (header.payload.signature).

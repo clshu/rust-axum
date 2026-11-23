@@ -14,6 +14,8 @@ pub enum Error {
     /// Not `Bearer <token>`, or the token is not a well-formed JWT with a valid signature.
     AuthTokenInvalidFormat,
     AuthTokenExpired,
+    /// A handler asked for a `Ctx`, but the auth middleware did not put one in the request.
+    AuthFailCtxNotInRequestExt,
 
     // -- Model --
     TicketCreateFail {
@@ -62,7 +64,8 @@ impl IntoResponse for Error {
             Error::LoginFail
             | Error::AuthFailNoAuthHeader
             | Error::AuthTokenInvalidFormat
-            | Error::AuthTokenExpired => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED").into_response(),
+            | Error::AuthTokenExpired
+            | Error::AuthFailCtxNotInRequestExt => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED").into_response(),
             _ => (StatusCode::INTERNAL_SERVER_ERROR, "UNHANDLER_CLIENT_ERROR").into_response(),
         }
     }

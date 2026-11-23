@@ -11,6 +11,7 @@ use serde::Deserialize;
 use tower_http::services::{ServeDir, ServeFile};
 
 mod config;
+mod ctx;
 mod db;
 mod error;
 mod model;

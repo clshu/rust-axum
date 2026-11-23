@@ -1,13 +1,12 @@
-use axum::Extension;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use uuid::Uuid;
 
+use crate::ctx::Ctx;
 use crate::error::Result;
 use crate::model::ModelController;
 use crate::model::ticket::{Ticket, TicketForCreate};
-use crate::util::jwt::Claims;
 // use crate::web::AppState;
 
 pub fn routes(mc: ModelController) -> Router {
@@ -20,10 +19,14 @@ pub fn routes(mc: ModelController) -> Router {
 
 pub async fn create_ticket(
     State(mc): State<ModelController>,
-    Extension(claims): Extension<Claims>,
+    ctx: Ctx,
     Json(tc): Json<TicketForCreate>,
 ) -> Result<Json<Ticket>> {
-    println!("->> {:<12} - create_ticket id:{:?}", "HANDLER", claims.sub);
+    println!(
+        "->> {:<12} - create_ticket user_id:{:?}",
+        "HANDLER",
+        ctx.user_id()
+    );
 
     let ticket = mc.create_ticket(&tc).await?;
 
