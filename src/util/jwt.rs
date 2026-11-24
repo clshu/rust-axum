@@ -59,6 +59,7 @@ mod tests {
             db_acquire_timeout: 1,
             db_idle_timeout: 1,
             db_url: String::new(),
+            web_folder: String::new(),
         }
     }
 

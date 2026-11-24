@@ -6,3 +6,12 @@
 
 # Scope down tracing, to filter out external linb tracing
 RUST_LOG = "rust_axum=debug"
+
+# -- Service Environment Variables
+# For cargo commands only.
+# Deployed env should be managed by container
+# (e.g. Kubernets).
+
+# `relative = true`: resolved against the folder containing `.cargo/`,
+# so it works no matter where cargo is run from.
+SERVICE_WEB_FOLDER = { value = "web-folder/", relative = true }

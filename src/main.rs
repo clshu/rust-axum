@@ -14,8 +14,8 @@ use serde::Deserialize;
 use serde_json::json;
 use tower_http::services::{self, ServeDir, ServeFile};
 use tower_http::set_status::SetStatus;
-use tracing_subscriber::EnvFilter;
 use tracing::{debug, info};
+use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 
 mod config;
@@ -29,15 +29,20 @@ mod web;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Load env files first, so everything below (incl. RUST_LOG for tracing) sees them.
+    config::load_env_files().expect("Load env files failed!");
+
     tracing_subscriber::fmt()
         .without_time() // For early local development
         .with_target(false)
         .with_env_filter(EnvFilter::from_default_env())
         .init();
 
-    let serve_dir = ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html"));
-
     let cfg = config::build().expect("Read env var failed!");
+
+    let web_folder = std::path::Path::new(&cfg.web_folder);
+    let serve_dir =
+        ServeDir::new(web_folder).not_found_service(ServeFile::new(web_folder.join("index.html")));
 
     let mc = ModelController::new(cfg)
         .await
