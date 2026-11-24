@@ -1,3 +1,4 @@
+use tracing::debug;
 use axum::extract::{FromRequestParts, OptionalFromRequestParts, Request, State};
 use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
@@ -20,7 +21,7 @@ pub async fn mw_ctx_resolver(
     mut req: Request,
     next: Next,
 ) -> Response {
-    println!("->> {:<12} - mw_ctx_resolver", "MIDDLEWARE");
+    debug!("->> {:<12} - mw_ctx_resolver", "MIDDLEWARE");
 
     let result_ctx = resolve_ctx(&mc, req.headers());
     req.extensions_mut().insert(result_ctx);
@@ -32,7 +33,7 @@ pub async fn mw_ctx_resolver(
 /// The work is done by `mw_ctx_resolver`; this only rejects when it failed, with
 /// the error it recorded (no header, bad format, expired, ...).
 pub async fn mw_require_auth(ctx: Result<Ctx>, req: Request, next: Next) -> Result<Response> {
-    println!("->> {:<12} - mw_require_auth - {ctx:?}", "MIDDLEWARE");
+    debug!("->> {:<12} - mw_require_auth - {ctx:?}", "MIDDLEWARE");
 
     ctx?;
 
@@ -69,7 +70,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Ctx {
     type Rejection = Error;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self> {
-        println!("->> {:<12} - Ctx", "EXTRACTOR");
+        debug!("->> {:<12} - Ctx", "EXTRACTOR");
 
         parts
             .extensions

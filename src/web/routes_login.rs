@@ -1,3 +1,4 @@
+use tracing::debug;
 use crate::model::ModelController;
 use crate::util::{jwt, password};
 use crate::{Error, Result};
@@ -30,7 +31,7 @@ async fn api_login(
     State(mc): State<ModelController>,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Json<LoginReturn>> {
-    println!("->> {:<12} - api_login", "HANDLER");
+    debug!("->> {:<12} - api_login", "HANDLER");
 
     // -- Find the user. Unknown username and wrong password both yield LoginFail,
     //    so the response doesn't reveal which usernames exist.

@@ -14,6 +14,8 @@ use serde::Deserialize;
 use serde_json::json;
 use tower_http::services::{self, ServeDir, ServeFile};
 use tower_http::set_status::SetStatus;
+use tracing_subscriber::EnvFilter;
+use tracing::{debug, info};
 use uuid::Uuid;
 
 mod config;
@@ -27,10 +29,15 @@ mod web;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .without_time() // For early local development
+        .with_target(false)
+        .with_env_filter(EnvFilter::from_default_env())
+        .init();
+
     let serve_dir = ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html"));
 
     let cfg = config::build().expect("Read env var failed!");
-    // println!("{:?}", cfg);
 
     let mc = ModelController::new(cfg)
         .await
@@ -61,7 +68,7 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
         .await
         .unwrap();
-    println!("->> LISTENING on 127.0.0.1:8080");
+    info!("->> LISTENING on 127.0.0.1:8080");
     axum::serve(listener, app).await.unwrap();
 
     Ok(())
@@ -81,7 +88,7 @@ async fn main_response_mapper(
     req_method: Method,
     res: Response,
 ) -> Response {
-    println!("->> {:<12} - main_response_mapper", "RES_MAPPER");
+    debug!("->> {:<12} - main_response_mapper", "RES_MAPPER");
     let uuid = Uuid::new_v4();
 
     // -- Get eventual response error.
@@ -98,7 +105,7 @@ async fn main_response_mapper(
                     "req_uuid": uuid.to_string(),
                   }
             });
-            println!("  ->> client_error_body: {client_error_body}");
+            debug!("  ->> client_error_body: {client_error_body}");
             // Build new response from the client_error_body
             (*status_code, Json(client_error_body)).into_response()
         });
@@ -120,7 +127,6 @@ async fn main_response_mapper(
         .await;
     }
 
-    println!();
     error_response.unwrap_or(res)
 }
 
@@ -143,14 +149,14 @@ struct HelloParams {
 }
 
 async fn handler_hello(Query(params): Query<HelloParams>) -> impl IntoResponse {
-    println!("->> {:<12} - handler_hello - {params:?}", "HANDLER");
+    debug!("->> {:<12} - handler_hello - {params:?}", "HANDLER");
 
     let name = params.name.as_deref().unwrap_or("World");
     Html(format!("Hello, <strong>{name}!<strong>"))
 }
 
 async fn handler_hello2(Path(name): Path<String>) -> impl IntoResponse {
-    println!("->> {:<12} - handler_hello2 - {name:?}", "HANDLER");
+    debug!("->> {:<12} - handler_hello2 - {name:?}", "HANDLER");
 
     Html(format!("Hello, <strong>{name}!<strong>"))
 }

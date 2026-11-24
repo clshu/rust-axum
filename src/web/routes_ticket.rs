@@ -1,3 +1,4 @@
+use tracing::debug;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -22,7 +23,7 @@ pub async fn create_ticket(
     ctx: Ctx,
     Json(tc): Json<TicketForCreate>,
 ) -> Result<Json<Ticket>> {
-    println!(
+    debug!(
         "->> {:<12} - create_ticket user_id:{:?}",
         "HANDLER",
         ctx.user_id()
@@ -37,7 +38,7 @@ pub async fn get_ticket_by_id(
     State(mc): State<ModelController>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Ticket>> {
-    println!("->> {:<12} - get_ticket_by_id", "HANDLER");
+    debug!("->> {:<12} - get_ticket_by_id", "HANDLER");
 
     let ticket = mc.get_ticket_by_id(id).await?;
 
@@ -45,7 +46,7 @@ pub async fn get_ticket_by_id(
 }
 
 pub async fn list_tickets(State(mc): State<ModelController>) -> Result<Json<Vec<Ticket>>> {
-    println!("->> {:<12} - list_tickets", "HANDLER");
+    debug!("->> {:<12} - list_tickets", "HANDLER");
 
     let tickets = mc.list_tickets().await?;
 
@@ -56,7 +57,7 @@ pub async fn delete_ticket(
     State(mc): State<ModelController>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Ticket>> {
-    println!("->> {:<12} - delete_ticket", "HANDLER");
+    debug!("->> {:<12} - delete_ticket", "HANDLER");
 
     let ticket = mc.delete_ticket(id).await?;
 

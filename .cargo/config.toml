@@ -1,0 +1,8 @@
+# Cargo config file
+
+# Environment variables set for all `cargo ...` commands
+[env]
+
+
+# Scope down tracing, to filter out external linb tracing
+RUST_LOG = "rust_axum=debug"
