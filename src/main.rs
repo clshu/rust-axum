@@ -47,6 +47,12 @@ async fn main() -> Result<()> {
         .merge(web::routes_user::routes_create_user(mc.clone()))
         .nest("/api", routes_api)
         .layer(middleware::map_response(main_response_mapper))
+        // Outermost layer (the last `.layer()` runs first): resolve the Ctx before
+        // anything else, so `main_response_mapper` and all routes can see it.
+        .layer(middleware::from_fn_with_state(
+            mc.clone(),
+            web::mw_auth::mw_ctx_resolver,
+        ))
         .fallback_service(serve_dir); // region:    --- Section
 
     // endregion: --- Section
@@ -69,13 +75,14 @@ fn check_apis(mc: ModelController) -> Router {
 }
 
 // region:    --- Main Response Mapper
-async fn main_response_mapper(uri: Uri, req_method: Method, res: Response) -> Response {
+async fn main_response_mapper(
+    ctx: Option<Ctx>,
+    uri: Uri,
+    req_method: Method,
+    res: Response,
+) -> Response {
     println!("->> {:<12} - main_response_mapper", "RES_MAPPER");
     let uuid = Uuid::new_v4();
-
-    // -- Ctx is set on the response by `mw_require_auth` (None for public routes or auth failures).
-    // It cannot be an extractor here: this layer's extractors run before the auth middleware.
-    let ctx = res.extensions().get::<Ctx>().cloned();
 
     // -- Get eventual response error.
     let service_error = res.extensions().get::<Error>();

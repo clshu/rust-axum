@@ -1,4 +1,5 @@
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{FromRequestParts, OptionalFromRequestParts, Request, State};
+use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::middleware::Next;
@@ -11,19 +12,36 @@ use crate::model::ModelController;
 use crate::util::jwt;
 use crate::{Error, Result};
 
-/// Require a valid, unexpired JWT in `Authorization: Bearer <token>` for every route
-/// of the router it is layered on. On success, a `Ctx` built from the token's claims is put
-/// in the request extensions, so handlers can take it as a `Ctx` argument (see the
-/// `FromRequestParts` impl below).
-pub async fn mw_require_auth(
+/// Resolve the caller's identity for every request (layered on the whole app).
+/// It never rejects: the outcome, `Result<Ctx>`, is stored in the request extensions,
+/// so public routes can ignore it and protected routes can report the exact failure.
+pub async fn mw_ctx_resolver(
     State(mc): State<ModelController>,
     mut req: Request,
     next: Next,
-) -> Result<Response> {
-    println!("->> {:<12} - mw_require_auth", "MIDDLEWARE");
+) -> Response {
+    println!("->> {:<12} - mw_ctx_resolver", "MIDDLEWARE");
 
-    let header = req
-        .headers()
+    let result_ctx = resolve_ctx(&mc, req.headers());
+    req.extensions_mut().insert(result_ctx);
+
+    next.run(req).await
+}
+
+/// Require an authenticated caller for every route of the router it is layered on.
+/// The work is done by `mw_ctx_resolver`; this only rejects when it failed, with
+/// the error it recorded (no header, bad format, expired, ...).
+pub async fn mw_require_auth(ctx: Result<Ctx>, req: Request, next: Next) -> Result<Response> {
+    println!("->> {:<12} - mw_require_auth - {ctx:?}", "MIDDLEWARE");
+
+    ctx?;
+
+    Ok(next.run(req).await)
+}
+
+/// Build a `Ctx` from a valid, unexpired JWT in `Authorization: Bearer <token>`.
+fn resolve_ctx(mc: &ModelController, headers: &HeaderMap) -> Result<Ctx> {
+    let header = headers
         .get(AUTHORIZATION)
         .ok_or(Error::AuthFailNoAuthHeader)?
         .to_str()
@@ -40,21 +58,13 @@ pub async fn mw_require_auth(
     // The `sub` claim is the user id.
     let user_id = Uuid::parse_str(&claims.sub).map_err(|_| Error::AuthTokenInvalidFormat)?;
 
-    let ctx = Ctx::new(user_id);
-    req.extensions_mut().insert(ctx.clone());
-
-    let mut res = next.run(req).await;
-    // Also expose the Ctx on the response so outer layers (e.g. `main_response_mapper`,
-    // which runs before this middleware has inserted it into the request) can log it.
-    res.extensions_mut().insert(ctx);
-
-    Ok(res)
+    Ok(Ctx::new(user_id))
 }
 
 // region:    --- Ctx Extractor
-/// Lets handlers take `ctx: Ctx` as an argument. The `Ctx` is the one `mw_require_auth`
-/// put in the request extensions; if it is missing (the route is not behind that
-/// middleware), the request is rejected.
+/// Lets handlers take `ctx: Ctx` as an argument. It returns the `Ctx` that
+/// `mw_ctx_resolver` resolved, or rejects with the error it recorded
+/// (`AuthFailCtxNotInRequestExt` if the resolver did not run).
 impl<S: Send + Sync> FromRequestParts<S> for Ctx {
     type Rejection = Error;
 
@@ -63,9 +73,23 @@ impl<S: Send + Sync> FromRequestParts<S> for Ctx {
 
         parts
             .extensions
-            .get::<Ctx>()
-            .cloned()
-            .ok_or(Error::AuthFailCtxNotInRequestExt)
+            .get::<Result<Ctx>>()
+            .ok_or(Error::AuthFailCtxNotInRequestExt)?
+            .clone()
+    }
+}
+
+/// Lets handlers and layers take `ctx: Option<Ctx>`: `Some` for an authenticated
+/// caller, `None` otherwise. Never rejects, so it suits public routes.
+impl<S: Send + Sync> OptionalFromRequestParts<S> for Ctx {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Option<Self>> {
+        Ok(parts
+            .extensions
+            .get::<Result<Ctx>>()
+            .and_then(|r| r.as_ref().ok())
+            .cloned())
     }
 }
 // endregion: --- Ctx Extractor
