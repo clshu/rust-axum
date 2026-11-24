@@ -40,9 +40,15 @@ pub async fn mw_require_auth(
     // The `sub` claim is the user id.
     let user_id = Uuid::parse_str(&claims.sub).map_err(|_| Error::AuthTokenInvalidFormat)?;
 
-    req.extensions_mut().insert(Ctx::new(user_id));
+    let ctx = Ctx::new(user_id);
+    req.extensions_mut().insert(ctx.clone());
 
-    Ok(next.run(req).await)
+    let mut res = next.run(req).await;
+    // Also expose the Ctx on the response so outer layers (e.g. `main_response_mapper`,
+    // which runs before this middleware has inserted it into the request) can log it.
+    res.extensions_mut().insert(ctx);
+
+    Ok(res)
 }
 
 // region:    --- Ctx Extractor

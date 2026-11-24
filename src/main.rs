@@ -1,9 +1,12 @@
 #![allow(unused)]
+use crate::log::log_request;
 use crate::model::ModelController;
 
 pub use self::error::{Error, Result};
 
+use crate::ctx::Ctx;
 use axum::extract::{Path, Query};
+use axum::http::{Method, Uri};
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Json, middleware};
 use axum::{Router, routing::get};
@@ -17,6 +20,7 @@ mod config;
 mod ctx;
 mod db;
 mod error;
+mod log;
 mod model;
 mod util;
 mod web;
@@ -65,9 +69,13 @@ fn check_apis(mc: ModelController) -> Router {
 }
 
 // region:    --- Main Response Mapper
-async fn main_response_mapper(res: Response) -> Response {
+async fn main_response_mapper(uri: Uri, req_method: Method, res: Response) -> Response {
     println!("->> {:<12} - main_response_mapper", "RES_MAPPER");
     let uuid = Uuid::new_v4();
+
+    // -- Ctx is set on the response by `mw_require_auth` (None for public routes or auth failures).
+    // It cannot be an extractor here: this layer's extractors run before the auth middleware.
+    let ctx = res.extensions().get::<Ctx>().cloned();
 
     // -- Get eventual response error.
     let service_error = res.extensions().get::<Error>();
@@ -88,9 +96,21 @@ async fn main_response_mapper(res: Response) -> Response {
             (*status_code, Json(client_error_body)).into_response()
         });
 
-    // -- TODO: Build and log the server log line.
+    // Build and log the server log line.
+
     if let Some(service_error) = service_error {
-        println!("  ->> server log line - {uuid} - Error: {service_error:?}");
+        let client_error = client_status_error.unzip().1;
+
+        // Logging must never break the response.
+        let _ = log_request(
+            uuid,
+            req_method,
+            uri,
+            ctx,
+            Some(service_error),
+            client_error,
+        )
+        .await;
     }
 
     println!();
