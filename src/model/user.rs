@@ -51,7 +51,13 @@ impl ModelController {
         .bind(&password_hash)
         .fetch_one(&self.pg_pool)
         .await
-        .map_err(|e| Error::UserCreateFail { msg: e.to_string() })?;
+        .map_err(|e| match e.as_database_error() {
+            // Postgres 23505: `username` UNIQUE constraint.
+            Some(db_err) if db_err.is_unique_violation() => Error::UserAlreadyExists {
+                username: uc.username.clone(),
+            },
+            _ => Error::UserCreateFail { msg: e.to_string() },
+        })?;
 
         Ok(user)
     }
@@ -82,9 +88,12 @@ impl ModelController {
         .bind(id)
         .fetch_one(&self.pg_pool)
         .await
-        .map_err(|e| Error::UserGetByIdFail {
-            id: id.to_string(),
-            msg: e.to_string(),
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound { id: id.to_string() },
+            e => Error::UserGetByIdFail {
+                id: id.to_string(),
+                msg: e.to_string(),
+            },
         })?;
 
         Ok(user)
@@ -120,9 +129,12 @@ impl ModelController {
         .bind(id)
         .fetch_one(&self.pg_pool)
         .await
-        .map_err(|e| Error::UserDeleteFail {
-            id: id.to_string(),
-            msg: e.to_string(),
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound { id: id.to_string() },
+            e => Error::UserDeleteFail {
+                id: id.to_string(),
+                msg: e.to_string(),
+            },
         })?;
 
         Ok(user)

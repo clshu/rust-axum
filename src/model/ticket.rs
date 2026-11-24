@@ -51,9 +51,12 @@ impl ModelController {
         .bind(id)
         .fetch_one(&self.pg_pool)
         .await
-        .map_err(|e| Error::TicketGetByIdFail {
-            id: id.to_string(),
-            msg: e.to_string(),
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound { id: id.to_string() },
+            e => Error::TicketGetByIdFail {
+                id: id.to_string(),
+                msg: e.to_string(),
+            },
         })?;
 
         Ok(ticket)
@@ -85,9 +88,12 @@ impl ModelController {
         .bind(id)
         .fetch_one(&self.pg_pool)
         .await
-        .map_err(|e| Error::TicketDeleteFail {
-            id: id.to_string(),
-            msg: e.to_string(),
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound { id: id.to_string() },
+            e => Error::TicketDeleteFail {
+                id: id.to_string(),
+                msg: e.to_string(),
+            },
         })?;
 
         Ok(ticket)

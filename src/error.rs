@@ -3,7 +3,7 @@ use axum::response::{IntoResponse, Response};
 
 pub type Result<T> = core::result::Result<T, Error>;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, strum_macros::AsRefStr)]
 pub enum Error {
     LoginFail,
     TokenGenerateFail {
@@ -18,6 +18,10 @@ pub enum Error {
     AuthFailCtxNotInRequestExt,
 
     // -- Model --
+    /// The row with this id does not exist (`sqlx::Error::RowNotFound`).
+    NotFound {
+        id: String,
+    },
     TicketCreateFail {
         msg: String,
     },
@@ -35,6 +39,10 @@ pub enum Error {
 
     UserPasswordHashFail {
         msg: String,
+    },
+    /// `username` is already taken (unique violation on insert).
+    UserAlreadyExists {
+        username: String,
     },
     UserCreateFail {
         msg: String,
@@ -60,16 +68,57 @@ impl IntoResponse for Error {
     fn into_response(self) -> Response {
         println!("->> {:12} - {self:?}", "INTO_RES");
 
+        // Create a placeholder for Axum response
+        let mut response = StatusCode::INTERNAL_SERVER_ERROR.into_response();
+
+        // Insert the Error into response
+        response.extensions_mut().insert(self);
+
+        response
+    }
+}
+
+impl Error {
+    pub fn client_status_and_error(&self) -> (StatusCode, ClientError) {
         match self {
-            Error::LoginFail
-            | Error::AuthFailNoAuthHeader
-            | Error::AuthTokenInvalidFormat
-            | Error::AuthTokenExpired
-            | Error::AuthFailCtxNotInRequestExt => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED").into_response(),
-            _ => (StatusCode::INTERNAL_SERVER_ERROR, "UNHANDLER_CLIENT_ERROR").into_response(),
+            // -- Login
+            Self::LoginFail => (StatusCode::UNAUTHORIZED, ClientError::LOGIN_FAIL),
+
+            // -- Auth
+            Self::AuthFailNoAuthHeader
+            | Self::AuthTokenInvalidFormat
+            | Self::AuthTokenExpired
+            | Self::AuthFailCtxNotInRequestExt => (StatusCode::UNAUTHORIZED, ClientError::NO_AUTH),
+
+            // -- Model
+            Self::NotFound { .. } => (StatusCode::NOT_FOUND, ClientError::NOT_FOUND),
+            Self::UserAlreadyExists { .. } => {
+                (StatusCode::CONFLICT, ClientError::USER_ALREADY_EXISTS)
+            }
+            Self::UserGetByUsernameFail { .. } => {
+                (StatusCode::BAD_REQUEST, ClientError::INVALID_PARAMS)
+            }
+
+            // -- Fallback
+            _ => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ClientError::SERVICE_ERROR,
+            ),
         }
     }
 }
+
+#[derive(Debug, strum_macros::AsRefStr)]
+#[allow(non_camel_case_types)]
+pub enum ClientError {
+    LOGIN_FAIL,
+    NO_AUTH,
+    INVALID_PARAMS,
+    SERVICE_ERROR,
+    NOT_FOUND,
+    USER_ALREADY_EXISTS,
+}
+
 // region:    --- Error Boilerplate
 
 impl core::fmt::Display for Error {
