@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::ctx::Ctx;
 use crate::model::ModelController;
 use crate::util::jwt;
-use crate::{Error, Result};
+use crate::web::{Error, Result};
 
 /// Resolve the caller's identity for every request (layered on the whole app).
 /// It never rejects: the outcome, `Result<Ctx>`, is stored in the request extensions,

@@ -1,7 +1,8 @@
 use tracing::debug;
 use crate::model::ModelController;
 use crate::util::{jwt, password};
-use crate::{Error, Result};
+use crate::Result;
+use crate::web::Error;
 use axum::extract::State;
 use axum::{Json, Router, routing::post};
 use serde::{Deserialize, Serialize};
@@ -42,7 +43,7 @@ async fn api_login(
 
     // -- Verify the password against the stored Argon2 hash.
     if !password::compare_password(&payload.password, &user.password) {
-        return Err(Error::LoginFail);
+        return Err(Error::LoginFail.into());
     }
 
     // -- Issue the JWT. Its `exp` claim (now + `JWT_TTL_SECS`) ends the session.

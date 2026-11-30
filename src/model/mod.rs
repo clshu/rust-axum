@@ -2,6 +2,9 @@ use crate::config::Config;
 use crate::db;
 use sqlx::PgPool;
 
+pub use self::error::{Error, Result};
+
+mod error;
 pub mod ticket;
 pub mod user;
 

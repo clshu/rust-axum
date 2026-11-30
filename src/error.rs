@@ -1,70 +1,47 @@
-use tracing::debug;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use tracing::debug;
+
+use crate::{model, web};
 
 pub type Result<T> = core::result::Result<T, Error>;
 
-#[derive(Debug, Clone, Serialize, strum_macros::AsRefStr)]
-#[serde(tag = "type", content = "data")]
+/// App-level error: wraps the error of each layer as its source.
+/// `?` converts `model::Error` and `web::Error` into it (see the `From` impls).
+#[derive(Debug, Clone, Serialize)]
+// Untagged: serializes as the inner error (`{"type": ..., "data": ...}`),
+// so the request log line keeps the same shape.
+#[serde(untagged)]
 pub enum Error {
-    LoginFail,
-    TokenGenerateFail {
-        msg: String,
-    },
-    // -- Auth (JWT in the `Authorization: Bearer <token>` header) --
-    AuthFailNoAuthHeader,
-    /// Not `Bearer <token>`, or the token is not a well-formed JWT with a valid signature.
-    AuthTokenInvalidFormat,
-    AuthTokenExpired,
-    /// A handler asked for a `Ctx`, but the auth middleware did not put one in the request.
-    AuthFailCtxNotInRequestExt,
+    Model(model::Error),
+    Web(web::Error),
+}
 
-    // -- Model --
-    /// The row with this id does not exist (`sqlx::Error::RowNotFound`).
-    NotFound {
-        id: String,
-    },
-    TicketCreateFail {
-        msg: String,
-    },
-    TicketGetByIdFail {
-        id: String,
-        msg: String,
-    },
-    TicketListFail {
-        msg: String,
-    },
-    TicketDeleteFail {
-        id: String,
-        msg: String,
-    },
+// region:    --- Froms
 
-    UserPasswordHashFail {
-        msg: String,
-    },
-    /// `username` is already taken (unique violation on insert).
-    UserAlreadyExists {
-        username: String,
-    },
-    UserCreateFail {
-        msg: String,
-    },
-    UserGetByIdFail {
-        id: String,
-        msg: String,
-    },
-    UserGetByUsernameFail {
-        username: String,
-        msg: String,
-    },
-    UserListFail {
-        msg: String,
-    },
-    UserDeleteFail {
-        id: String,
-        msg: String,
-    },
+impl From<model::Error> for Error {
+    fn from(val: model::Error) -> Self {
+        Self::Model(val)
+    }
+}
+
+impl From<web::Error> for Error {
+    fn from(val: web::Error) -> Self {
+        Self::Web(val)
+    }
+}
+
+// endregion: --- Froms
+
+/// The variant name of the inner error (e.g. `"LoginFail"`), used as the log's `error_type`.
+impl AsRef<str> for Error {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Model(e) => e.as_ref(),
+            Self::Web(e) => e.as_ref(),
+        }
+    }
 }
 
 impl IntoResponse for Error {
@@ -83,22 +60,27 @@ impl IntoResponse for Error {
 
 impl Error {
     pub fn client_status_and_error(&self) -> (StatusCode, ClientError) {
+        use model::Error as M;
+        use web::Error as W;
+
         match self {
             // -- Login
-            Self::LoginFail => (StatusCode::UNAUTHORIZED, ClientError::LOGIN_FAIL),
+            Self::Web(W::LoginFail) => (StatusCode::UNAUTHORIZED, ClientError::LOGIN_FAIL),
 
             // -- Auth
-            Self::AuthFailNoAuthHeader
-            | Self::AuthTokenInvalidFormat
-            | Self::AuthTokenExpired
-            | Self::AuthFailCtxNotInRequestExt => (StatusCode::UNAUTHORIZED, ClientError::NO_AUTH),
+            Self::Web(
+                W::AuthFailNoAuthHeader
+                | W::AuthTokenInvalidFormat
+                | W::AuthTokenExpired
+                | W::AuthFailCtxNotInRequestExt,
+            ) => (StatusCode::UNAUTHORIZED, ClientError::NO_AUTH),
 
             // -- Model
-            Self::NotFound { .. } => (StatusCode::NOT_FOUND, ClientError::NOT_FOUND),
-            Self::UserAlreadyExists { .. } => {
+            Self::Model(M::NotFound { .. }) => (StatusCode::NOT_FOUND, ClientError::NOT_FOUND),
+            Self::Model(M::UserAlreadyExists { .. }) => {
                 (StatusCode::CONFLICT, ClientError::USER_ALREADY_EXISTS)
             }
-            Self::UserGetByUsernameFail { .. } => {
+            Self::Model(M::UserGetByUsernameFail { .. }) => {
                 (StatusCode::BAD_REQUEST, ClientError::INVALID_PARAMS)
             }
 
@@ -130,6 +112,13 @@ impl core::fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Model(e) => Some(e),
+            Self::Web(e) => Some(e),
+        }
+    }
+}
 
 // endregion: --- Error Boilerplate

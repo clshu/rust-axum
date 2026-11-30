@@ -1,4 +1,4 @@
-use crate::error::{Error, Result};
+use crate::model::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use time::OffsetDateTime;
