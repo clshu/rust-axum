@@ -12,8 +12,9 @@ async fn quick_dev() -> Result<()> {
     hc.do_get("/hello?name=Bobby").await?.print().await?;
     hc.do_get("/hello2/Jerry").await?.print().await?;
     // -- Static files from SERVICE_WEB_FOLDER (fallback service at `/`).
-    hc.do_get("/index.html").await?.print().await?;
-    // Unknown path: falls back to `index.html`.
+    // `/` serves `index.html`.
+    hc.do_get("/").await?.print().await?;
+    // Unknown path: returns `404.html` with status 404.
     hc.do_get("/some/unknown/path").await?.print().await?;
 
     let req_login = hc.do_post(
