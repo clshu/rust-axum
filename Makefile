@@ -84,4 +84,30 @@ migrate_down_all_test:
 	@echo "Running test database migrations down all steps..."
 	migrate -path ./migrations -database ${DB_URL_TEST} down
 
-.PHONY:  postgres postgres_stop postgres_nuke migrate_up migrate_down migrate_up_all migrate_down_all dev_db_drop_tables dev_db_export dev_db_import test_db_create migrate_up_all_test migrate_down_all_test
+# -- Test coverage (cargo-llvm-cov). Needs the paxum container running, like `cargo test`.
+# One-time setup: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov
+COVERAGE_LCOV := lcov.info
+
+coverage_check_tool:
+	@cargo llvm-cov --version >/dev/null 2>&1 || { echo "cargo-llvm-cov missing: run 'rustup component add llvm-tools-preview && cargo install cargo-llvm-cov'"; exit 1; }
+
+# Run all tests with coverage, print a summary and write the HTML report to target/llvm-cov/html.
+coverage: coverage_check_tool
+	@echo "Running tests with coverage..."
+	cargo llvm-cov --html
+	@cargo llvm-cov report --summary-only
+	@echo "HTML report: target/llvm-cov/html/index.html"
+
+# Same, then open the HTML report in the browser.
+coverage_open: coverage
+	@open target/llvm-cov/html/index.html
+
+# Write ${COVERAGE_LCOV} (for the VS Code "Coverage Gutters" extension or CI).
+coverage_lcov: coverage_check_tool
+	cargo llvm-cov --lcov --output-path ${COVERAGE_LCOV}
+
+coverage_clean:
+	cargo llvm-cov clean --workspace
+	@rm -f ${COVERAGE_LCOV}
+
+.PHONY:  postgres postgres_stop postgres_nuke migrate_up migrate_down migrate_up_all migrate_down_all dev_db_drop_tables dev_db_export dev_db_import test_db_create migrate_up_all_test migrate_down_all_test coverage_check_tool coverage coverage_open coverage_lcov coverage_clean
