@@ -41,5 +41,19 @@ migrate_down_all:
 	migrate -path ./migrations -database ${DB_URL} down
 
 
+# -- Test database (DB_URL_TEST)
+TEST_DB_NAME := rust_axum_test
 
-.PHONY:  postgres postgres_stop postgres_nuke migrate_up migrate_down migrate_up_all migrate_down_all 
+test_db_create:
+	@echo "Creating test database ${TEST_DB_NAME}..."
+	docker exec paxum createdb -U ${POSTGRES_USER} ${TEST_DB_NAME}
+
+migrate_up_all_test:
+	@echo "Running test database migrations up all steps..."
+	migrate -path ./migrations -database ${DB_URL_TEST} up
+
+migrate_down_all_test:
+	@echo "Running test database migrations down all steps..."
+	migrate -path ./migrations -database ${DB_URL_TEST} down
+
+.PHONY:  postgres postgres_stop postgres_nuke migrate_up migrate_down migrate_up_all migrate_down_all test_db_create migrate_up_all_test migrate_down_all_test

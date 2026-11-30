@@ -25,3 +25,4 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 anyhow = "1.0.104"
 httpc-test = "0.1.10"
 reqwest = "0.12"
+tower = { version = "0.5.3", features = ["util"] }

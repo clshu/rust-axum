@@ -53,12 +53,14 @@ mod tests {
 
     fn test_config(secret: &str) -> Config {
         Config {
+            env: crate::config::Env::Dev,
             app_secret: secret.to_string(),
             jwt_ttl_secs: DEFAULT_TTL_SECS,
             db_max_connection: 1,
             db_acquire_timeout: 1,
             db_idle_timeout: 1,
             db_url: String::new(),
+            db_url_test: String::new(),
             web_folder: String::new(),
         }
     }

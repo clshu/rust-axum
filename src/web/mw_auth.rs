@@ -119,6 +119,64 @@ fn parse_bearer(header: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_support::{mc_without_db, now_plus, test_config, token_with};
+    use axum::http::HeaderValue;
+
+    const SECRET: &str = "mw-auth-test-secret";
+
+    fn bearer_headers(token: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        let value = HeaderValue::from_str(&format!("Bearer {token}")).expect("header value");
+        headers.insert(AUTHORIZATION, value);
+        headers
+    }
+
+    #[tokio::test]
+    async fn test_resolve_ctx_valid_token() {
+        let mc = mc_without_db(test_config(SECRET));
+        let user_id = Uuid::new_v4();
+        let token = jwt::generate_token(&mc.cfg, &user_id.to_string()).expect("token");
+
+        let ctx = resolve_ctx(&mc, &bearer_headers(&token)).expect("valid token");
+        assert_eq!(ctx.user_id(), user_id);
+    }
+
+    #[tokio::test]
+    async fn test_resolve_ctx_expired_token() {
+        let mc = mc_without_db(test_config(SECRET));
+        // Past the 60s leeway that `jsonwebtoken` allows by default.
+        let token = token_with(&mc.cfg, &Uuid::new_v4().to_string(), now_plus(-120));
+
+        let result = resolve_ctx(&mc, &bearer_headers(&token));
+        assert!(matches!(result, Err(Error::AuthTokenExpired)), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn test_resolve_ctx_wrong_secret() {
+        let mc = mc_without_db(test_config(SECRET));
+        let other = test_config("another-secret");
+        let token = token_with(&other, &Uuid::new_v4().to_string(), now_plus(3600));
+
+        let result = resolve_ctx(&mc, &bearer_headers(&token));
+        assert!(matches!(result, Err(Error::AuthTokenInvalidFormat)), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn test_resolve_ctx_sub_not_a_uuid() {
+        let mc = mc_without_db(test_config(SECRET));
+        let token = token_with(&mc.cfg, "not-a-uuid", now_plus(3600));
+
+        let result = resolve_ctx(&mc, &bearer_headers(&token));
+        assert!(matches!(result, Err(Error::AuthTokenInvalidFormat)), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn test_resolve_ctx_no_header() {
+        let mc = mc_without_db(test_config(SECRET));
+
+        let result = resolve_ctx(&mc, &HeaderMap::new());
+        assert!(matches!(result, Err(Error::AuthFailNoAuthHeader)), "{result:?}");
+    }
 
     #[test]
     fn test_parse_bearer_ok() {

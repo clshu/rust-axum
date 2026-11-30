@@ -140,3 +140,175 @@ impl ModelController {
         Ok(user)
     }
 }
+
+// region:    --- Tests
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Result, ensure};
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::model::test_support::{delete_all, new_mc, test_then_cleanup, unique_name};
+    use crate::util::password::compare_password;
+
+    fn user_for_create(prefix: &str, password: &str) -> Result<UserForCreate> {
+        Ok(UserForCreate {
+            username: unique_name(prefix)?,
+            password: password.to_string(),
+        })
+    }
+
+    async fn delete_users(mc: &ModelController, ids: &[Uuid]) -> Result<()> {
+        delete_all(ids, async |id| mc.delete_user(id).await.map(|_| ())).await
+    }
+
+    #[tokio::test]
+    async fn test_create_and_get_user() -> Result<()> {
+        let mc = new_mc().await?;
+        let uc = user_for_create("model_user_create", "welcome_create")?;
+        let user = mc.create_user(&uc).await?;
+
+        let test_result = async {
+            ensure!(user.username == uc.username, "created wrong username");
+
+            // -- get_user_by_id returns the same row.
+            let got = mc.get_user_by_id(user.id).await?;
+            ensure!(got.id == user.id, "get_user_by_id returned another id");
+            ensure!(got.username == uc.username, "get_user_by_id returned another username");
+            ensure!(got.created_at == user.created_at, "created_at changed");
+
+            // -- get_user_by_username returns the password hash, not the password.
+            let with_pwd = mc.get_user_by_username(&uc.username).await?;
+            ensure!(with_pwd.id == user.id, "get_user_by_username returned another id");
+            ensure!(with_pwd.password != uc.password, "password stored in plain text");
+            ensure!(
+                compare_password(&uc.password, &with_pwd.password),
+                "stored hash does not match the password"
+            );
+            ensure!(
+                !compare_password("wrong_password", &with_pwd.password),
+                "stored hash matches a wrong password"
+            );
+
+            Ok(())
+        }
+        .await;
+
+        test_then_cleanup(test_result, delete_users(&mc, &[user.id]).await)
+    }
+
+    #[tokio::test]
+    async fn test_create_user_duplicate_fails() -> Result<()> {
+        let mc = new_mc().await?;
+        let uc = user_for_create("model_user_dup", "welcome_dup")?;
+        let user = mc.create_user(&uc).await?;
+
+        let test_result = async {
+            let dup = UserForCreate {
+                username: uc.username.clone(),
+                password: "another_password".to_string(),
+            };
+            let res = mc.create_user(&dup).await;
+            ensure!(
+                matches!(&res, Err(Error::UserAlreadyExists { username }) if *username == uc.username),
+                "expected UserAlreadyExists, got {res:?}"
+            );
+            Ok(())
+        }
+        .await;
+
+        test_then_cleanup(test_result, delete_users(&mc, &[user.id]).await)
+    }
+
+    #[tokio::test]
+    async fn test_list_users() -> Result<()> {
+        let mc = new_mc().await?;
+        let mut ids = Vec::new();
+        let mut names = Vec::new();
+
+        let test_result = async {
+            for prefix in ["model_user_list_a", "model_user_list_b", "model_user_list_c"] {
+                let uc = user_for_create(prefix, "welcome_list")?;
+                let user = mc.create_user(&uc).await?;
+                ids.push(user.id);
+                names.push(uc.username);
+            }
+
+            // Other tests (and the dev server) add users too: only look at ours.
+            let listed: Vec<String> = mc
+                .list_users()
+                .await?
+                .into_iter()
+                .filter(|u| ids.contains(&u.id))
+                .map(|u| u.username)
+                .collect();
+            ensure!(listed == names, "expected {names:?} in order, got {listed:?}");
+
+            Ok(())
+        }
+        .await;
+
+        test_then_cleanup(test_result, delete_users(&mc, &ids).await)
+    }
+
+    #[tokio::test]
+    async fn test_delete_user() -> Result<()> {
+        let mc = new_mc().await?;
+        let uc = user_for_create("model_user_delete", "welcome_delete")?;
+        let user = mc.create_user(&uc).await?;
+
+        let test_result = async {
+            let deleted = mc.delete_user(user.id).await?;
+            ensure!(deleted.id == user.id, "delete_user returned another id");
+
+            let res = mc.get_user_by_id(user.id).await;
+            ensure!(
+                matches!(res, Err(Error::NotFound { .. })),
+                "deleted user still found: {res:?}"
+            );
+
+            let res = mc.delete_user(user.id).await;
+            ensure!(
+                matches!(res, Err(Error::NotFound { .. })),
+                "second delete should be NotFound: {res:?}"
+            );
+
+            Ok(())
+        }
+        .await;
+
+        // Already deleted when the test passes; this cleans up after a failure.
+        test_then_cleanup(test_result, delete_users(&mc, &[user.id]).await)
+    }
+
+    #[tokio::test]
+    async fn test_unknown_user_errors() -> Result<()> {
+        let mc = new_mc().await?;
+        let id = Uuid::new_v4();
+        let id_str = id.to_string();
+
+        let res = mc.get_user_by_id(id).await;
+        ensure!(
+            matches!(&res, Err(Error::NotFound { id }) if *id == id_str),
+            "get_user_by_id: expected NotFound, got {res:?}"
+        );
+
+        let res = mc.delete_user(id).await;
+        ensure!(
+            matches!(&res, Err(Error::NotFound { id }) if *id == id_str),
+            "delete_user: expected NotFound, got {res:?}"
+        );
+
+        let username = unique_name("model_user_unknown")?;
+        let res = mc.get_user_by_username(&username).await;
+        ensure!(
+            matches!(&res, Err(Error::UserGetByUsernameFail { username: u, .. }) if *u == username),
+            "get_user_by_username: expected UserGetByUsernameFail, got {res:?}"
+        );
+
+        Ok(())
+    }
+}
+
+// endregion: --- Tests

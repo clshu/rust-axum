@@ -1,4 +1,8 @@
 //! Helpers shared by the integration tests.
+//!
+//! The tests are self-contained: the first client a test creates starts the app
+//! in the test process, on port 8081 (the dev server uses 8080),
+//! connected to the test database (`DB_URL_TEST`).
 
 use anyhow::{Context, Result, ensure};
 use httpc_test::{Client, Response};
@@ -6,11 +10,65 @@ use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 use serde_json::json;
 use std::ops::Deref;
 use std::rc::Rc;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::task::LocalSet;
 use uuid::Uuid;
 
-pub const URL: &str = "http://localhost:8080";
+pub const URL: &str = "http://127.0.0.1:8081";
+const ADDR: &str = "127.0.0.1:8081";
+
+/// Start the app once per test binary (each `tests/*.rs` file is its own process).
+/// It runs on its own thread and runtime: each `#[tokio::test]` has its own runtime,
+/// which stops when that test ends. The server stops when the process exits.
+pub fn ensure_server() -> Result<()> {
+    static STARTED: OnceLock<std::result::Result<(), String>> = OnceLock::new();
+
+    STARTED
+        .get_or_init(|| start_server().map_err(|e| format!("{e:#}")))
+        .clone()
+        .map_err(|e| anyhow::anyhow!("start the test server: {e}"))
+}
+
+fn start_server() -> Result<()> {
+    rust_axum::config::load_env_files().map_err(|e| anyhow::anyhow!("load env files: {e}"))?;
+    let cfg = rust_axum::config::build()
+        .map_err(|e| anyhow::anyhow!("build config: {e}"))?
+        .with_test_db();
+
+    // The thread reports when the server is ready (bound and connected) or failed,
+    // so no request goes out before. `block_on` can't run on the test's runtime thread.
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<()>>();
+    std::thread::spawn(move || {
+        let rt = match tokio::runtime::Runtime::new() {
+            Ok(rt) => rt,
+            Err(e) => return ready_tx.send(Err(e.into())).unwrap_or(()),
+        };
+        rt.block_on(async move {
+            let setup = async {
+                let listener = tokio::net::TcpListener::bind(ADDR)
+                    .await
+                    .with_context(|| format!("bind {ADDR} (is another test server running?)"))?;
+                // Create the test database and tables, if needed.
+                rust_axum::dev_db::init_test(&cfg.db_url).await?;
+                let app = rust_axum::app(cfg).await?;
+                anyhow::Ok((listener, app))
+            };
+            let (listener, app) = match setup.await {
+                Ok(ok) => ok,
+                Err(e) => return ready_tx.send(Err(e)).unwrap_or(()),
+            };
+            let _ = ready_tx.send(Ok(()));
+            if let Err(e) = axum::serve(listener, app).await {
+                eprintln!("test server failed: {e}");
+            }
+        })
+    });
+
+    ready_rx
+        .recv()
+        .context("the test server thread ended before it was ready")?
+}
 
 #[derive(Clone)]
 pub struct TestUser {
@@ -98,6 +156,7 @@ pub struct AuthClient {
 impl AuthClient {
     /// A client without an `Authorization` header.
     pub fn anonymous() -> Result<Self> {
+        ensure_server()?;
         Ok(Self {
             hc: httpc_test::new_client(URL)?,
             authorization: None,
@@ -111,6 +170,7 @@ impl AuthClient {
 
     /// A client that sends `authorization` as the `Authorization` header with every request.
     pub fn with_header(authorization: &str) -> Result<Self> {
+        ensure_server()?;
         let mut headers = HeaderMap::new();
         headers.insert(AUTHORIZATION, HeaderValue::from_str(authorization)?);
         let builder = reqwest::Client::builder().default_headers(headers);

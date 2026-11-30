@@ -1,29 +1,10 @@
-#![allow(unused)]
-use crate::model::ModelController;
-
-pub use self::error::{Error, Result};
-
-use axum::extract::{Path, Query};
-use axum::response::{Html, IntoResponse, Response};
-use axum::middleware;
-use axum::{Router, routing::get};
-use serde::Deserialize;
-use tower_http::services::{self, ServeDir, ServeFile};
-use tower_http::set_status::SetStatus;
-use tracing::{debug, info};
+use rust_axum::config::{self, Env};
+use rust_axum::dev_db;
+use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-mod config;
-mod ctx;
-mod db;
-mod error;
-mod log;
-mod model;
-mod util;
-mod web;
-
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> anyhow::Result<()> {
     // Load env files first, so everything below (incl. RUST_LOG for tracing) sees them.
     config::load_env_files().expect("Load env files failed!");
 
@@ -35,78 +16,35 @@ async fn main() -> Result<()> {
 
     let cfg = config::build().expect("Read env var failed!");
 
-    // Build before `cfg` is moved into the ModelController.
-    let routes_static = web::routes_static::serve_dir(&cfg);
+    // Dev: create the database and tables if needed, with the seed data.
+    if cfg.env == Env::Dev {
+        dev_db::init_dev(&cfg).await?;
+    }
 
-    let mc = ModelController::new(cfg)
-        .await
-        .expect("DB Connection failed");
-
-    let routes_api = check_apis(mc.clone()).route_layer(middleware::from_fn_with_state(
-        mc.clone(),
-        web::mw_auth::mw_require_auth,
-    ));
-
-    let app = Router::new()
-        .merge(routes_hello())
-        .merge(web::routes_login::routes(mc.clone()))
-        .merge(web::routes_user::routes_create_user(mc.clone()))
-        .nest("/api", routes_api)
-        .layer(middleware::map_response(web::mw_response::mw_response_map))
-        // Outermost layer (the last `.layer()` runs first): resolve the Ctx before
-        // anything else, so `mw_response_map` and all routes can see it.
-        .layer(middleware::from_fn_with_state(
-            mc.clone(),
-            web::mw_auth::mw_ctx_resolver,
-        ))
-        .fallback_service(routes_static); // region:    --- Section
-
-    // endregion: --- Section
-
-    // run our app with hyper, listening globally on port 8080
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
-        .await
-        .unwrap();
-    info!("->> LISTENING on 127.0.0.1:8080");
-    axum::serve(listener, app).await.unwrap();
-
-    Ok(())
+    // The dev server. The integration tests in `tests/` start their own, on port 8081.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+    rust_axum::serve(cfg, listener, shutdown_signal()).await
 }
 
-/// Routes apis that require verifying tokens
-fn check_apis(mc: ModelController) -> Router {
-    Router::new()
-        .merge(web::routes_ticket::routes(mc.clone()))
-        .merge(web::routes_user::routes(mc.clone()))
+/// Completes on Ctrl-C (SIGINT), or on SIGTERM (e.g. `kill`, `cargo watch` restarts).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c().await.expect("install Ctrl-C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("install SIGTERM handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+    info!("->> SHUTDOWN signal received");
 }
-
-// region:    --- Routes Hello
-fn routes_hello() -> Router {
-    Router::new()
-        .route("/hello", get(handler_hello))
-        .route("/hello2/{name}", get(handler_hello2))
-}
-
-// endregion: --- Routes Hello
-
-// region:    --- Handler Hello
-
-#[derive(Debug, Deserialize)]
-struct HelloParams {
-    name: Option<String>,
-}
-
-async fn handler_hello(Query(params): Query<HelloParams>) -> impl IntoResponse {
-    debug!("->> {:<12} - handler_hello - {params:?}", "HANDLER");
-
-    let name = params.name.as_deref().unwrap_or("World");
-    Html(format!("Hello, <strong>{name}!<strong>"))
-}
-
-async fn handler_hello2(Path(name): Path<String>) -> impl IntoResponse {
-    debug!("->> {:<12} - handler_hello2 - {name:?}", "HANDLER");
-
-    Html(format!("Hello, <strong>{name}!<strong>"))
-}
-
-// endregion: --- Handler Hello

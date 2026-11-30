@@ -8,6 +8,9 @@ mod error;
 pub mod ticket;
 pub mod user;
 
+#[cfg(test)]
+pub(crate) mod test_support;
+
 #[derive(Clone)]
 pub struct ModelController {
     pub pg_pool: PgPool,

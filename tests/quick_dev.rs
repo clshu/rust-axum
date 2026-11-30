@@ -1,12 +1,14 @@
 #![allow(unused)]
 
-use anyhow::Result;
-use serde_json::json;
+mod common;
 
-const URL: &str = "http://localhost:8080";
+use anyhow::Result;
+use common::URL;
+use serde_json::json;
 
 #[tokio::test]
 async fn quick_dev() -> Result<()> {
+    common::ensure_server()?;
     let hc = httpc_test::new_client(URL)?;
 
     hc.do_get("/hello?name=Bobby").await?.print().await?;
