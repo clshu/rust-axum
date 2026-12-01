@@ -8,12 +8,12 @@ use anyhow::{Result, anyhow};
 use uuid::Uuid;
 
 use crate::config::{self, Config, Env};
-use crate::model::{Error, ModelController, ModelManager};
+use crate::model::{Error, ModelManager, ModelOps};
 use crate::util::jwt::Claims;
 
-/// A `ModelController` connected to the test database (`DB_URL_TEST`).
+/// A `ModelManager` connected to the test database (`DB_URL_TEST`).
 /// One per test: each `#[tokio::test]` has its own runtime, so a pool can't be shared.
-pub async fn new_mc() -> Result<ModelController> {
+pub async fn new_mc() -> Result<ModelManager> {
     config::load_env_files().map_err(|e| anyhow!("load env files: {e}"))?;
     let cfg = config::build()
         .map_err(|e| anyhow!("build config: {e}"))?
@@ -25,11 +25,11 @@ pub async fn new_mc() -> Result<ModelController> {
         .get_or_try_init(|| crate::dev_db::init_test(&cfg.db_url))
         .await?;
 
-    ModelController::new(cfg).await
+    ModelManager::new(cfg).await
 }
 
-/// A `ModelManager` connected to the test database (`DB_URL_TEST`), for the model tests.
-pub async fn new_mm() -> Result<ModelManager> {
+/// A `ModelOps` connected to the test database (`DB_URL_TEST`), for the model tests.
+pub async fn new_mm() -> Result<ModelOps> {
     Ok(new_mc().await?.mm)
 }
 
@@ -88,15 +88,15 @@ pub fn test_config(app_secret: &str) -> Config {
     }
 }
 
-/// A `ModelController` whose pool never connects, for code that only reads `mc.cfg`
+/// A `ModelManager` whose pool never connects, for code that only reads `mc.cfg`
 /// (e.g. the auth middleware). Any query on it fails. Needs a tokio runtime.
-pub fn mc_without_db(cfg: Config) -> ModelController {
+pub fn mc_without_db(cfg: Config) -> ModelManager {
     let pg_pool = sqlx::postgres::PgPoolOptions::new()
         .connect_lazy("postgres://localhost/unused")
         .expect("lazy pool");
 
-    let mm = ModelManager::new(pg_pool.clone());
-    ModelController { mm, pg_pool, cfg }
+    let mm = ModelOps::new(pg_pool.clone());
+    ModelManager { mm, pg_pool, cfg }
 }
 
 /// An HS256 JWT signed with `cfg.app_secret`, with any `sub` and `exp`

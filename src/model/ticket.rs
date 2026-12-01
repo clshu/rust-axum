@@ -21,7 +21,7 @@ pub struct TicketForCreate {
     pub title: String,
 }
 
-/// CRUD operations on the `tickets` table. Owned by `ModelManager`.
+/// CRUD operations on the `tickets` table. Owned by `ModelOps`.
 #[derive(Clone)]
 pub struct Ticket {
     pg_pool: PgPool,

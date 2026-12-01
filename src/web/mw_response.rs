@@ -72,12 +72,12 @@ mod tests {
     use tower::ServiceExt;
     use uuid::Uuid;
 
-    use crate::model::ModelController;
+    use crate::model::ModelManager;
     use crate::model::test_support::{mc_without_db, now_plus, test_config, token_with};
     use crate::{model, web};
 
     /// Routes that fail in known ways, behind the same middlewares as the app.
-    fn test_app(mc: ModelController) -> Router {
+    fn test_app(mc: ModelManager) -> Router {
         let private = Router::new()
             .route("/private", get(async || "secret"))
             .route_layer(middleware::from_fn_with_state(

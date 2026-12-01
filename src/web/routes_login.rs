@@ -1,5 +1,5 @@
 use crate::Result;
-use crate::model::ModelController;
+use crate::model::ModelManager;
 use crate::util::{jwt, password};
 use crate::web::Error;
 use axum::extract::State;
@@ -22,14 +22,14 @@ struct LoginReturn {
     token: String,
 }
 
-pub fn routes(mc: ModelController) -> Router {
+pub fn routes(mc: ModelManager) -> Router {
     Router::new()
         .route("/api/login", post(api_login))
         .with_state(mc)
 }
 
 async fn api_login(
-    State(mc): State<ModelController>,
+    State(mc): State<ModelManager>,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Json<LoginReturn>> {
     debug!("->> {:<12} - api_login", "HANDLER");

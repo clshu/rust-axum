@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 use tracing::{debug, info};
 
 pub use self::error::{Error, Result};
-pub use self::model::ModelController;
+pub use self::model::ModelManager;
 
 pub mod config;
 mod ctx;
@@ -41,10 +41,10 @@ where
 
 /// The full app: routes, middlewares and the static files fallback.
 pub async fn app(cfg: config::Config) -> anyhow::Result<Router> {
-    // Build before `cfg` is moved into the ModelController.
+    // Build before `cfg` is moved into the ModelManager.
     let routes_static = web::routes_static::serve_dir(&cfg);
 
-    let mc = ModelController::new(cfg).await?;
+    let mc = ModelManager::new(cfg).await?;
 
     let routes_api = check_apis(mc.clone()).route_layer(middleware::from_fn_with_state(
         mc.clone(),
@@ -69,7 +69,7 @@ pub async fn app(cfg: config::Config) -> anyhow::Result<Router> {
 }
 
 /// Routes apis that require verifying tokens
-fn check_apis(mc: ModelController) -> Router {
+fn check_apis(mc: ModelManager) -> Router {
     Router::new()
         .merge(web::routes_ticket::routes(mc.clone()))
         .merge(web::routes_user::routes(mc.clone()))

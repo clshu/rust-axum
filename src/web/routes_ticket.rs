@@ -6,11 +6,11 @@ use uuid::Uuid;
 
 use crate::ctx::Ctx;
 use crate::error::Result;
-use crate::model::ModelController;
+use crate::model::ModelManager;
 use crate::model::ticket::{TicketForCreate, TicketRecord};
 // use crate::web::AppState;
 
-pub fn routes(mc: ModelController) -> Router {
+pub fn routes(mc: ModelManager) -> Router {
     // let app_state = AppState { mc };
     Router::new()
         .route("/tickets", post(create_ticket).get(list_tickets))
@@ -19,7 +19,7 @@ pub fn routes(mc: ModelController) -> Router {
 }
 
 pub async fn create_ticket(
-    State(mc): State<ModelController>,
+    State(mc): State<ModelManager>,
     ctx: Ctx,
     Json(tc): Json<TicketForCreate>,
 ) -> Result<Json<TicketRecord>> {
@@ -35,7 +35,7 @@ pub async fn create_ticket(
 }
 
 pub async fn get_ticket_by_id(
-    State(mc): State<ModelController>,
+    State(mc): State<ModelManager>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<TicketRecord>> {
     debug!("->> {:<12} - get_ticket_by_id", "HANDLER");
@@ -45,7 +45,7 @@ pub async fn get_ticket_by_id(
     Ok(Json(ticket))
 }
 
-pub async fn list_tickets(State(mc): State<ModelController>) -> Result<Json<Vec<TicketRecord>>> {
+pub async fn list_tickets(State(mc): State<ModelManager>) -> Result<Json<Vec<TicketRecord>>> {
     debug!("->> {:<12} - list_tickets", "HANDLER");
 
     let tickets = mc.mm.ticket.list().await?;
@@ -54,7 +54,7 @@ pub async fn list_tickets(State(mc): State<ModelController>) -> Result<Json<Vec<
 }
 
 pub async fn delete_ticket(
-    State(mc): State<ModelController>,
+    State(mc): State<ModelManager>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<TicketRecord>> {
     debug!("->> {:<12} - delete_ticket", "HANDLER");

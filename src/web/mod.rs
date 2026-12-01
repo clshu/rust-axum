@@ -1,6 +1,6 @@
 use axum::extract::FromRef;
 
-use crate::model::ModelController;
+use crate::model::ModelManager;
 
 pub use self::error::{Error, Result};
 
@@ -14,5 +14,5 @@ pub mod routes_user;
 
 // #[derive(Clone, FromRef)]
 // pub struct AppState {
-//     mc: ModelController,
+//     mc: ModelManager,
 // }

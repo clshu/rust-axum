@@ -34,7 +34,7 @@ pub struct UserForCreate {
     pub password: String,
 }
 
-/// CRUD operations on the `users` table. Owned by `ModelManager`.
+/// CRUD operations on the `users` table. Owned by `ModelOps`.
 #[derive(Clone)]
 pub struct User {
     pg_pool: PgPool,

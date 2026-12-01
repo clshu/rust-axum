@@ -9,7 +9,7 @@ use tracing::debug;
 use uuid::Uuid;
 
 use crate::ctx::Ctx;
-use crate::model::ModelController;
+use crate::model::ModelManager;
 use crate::util::jwt;
 use crate::web::{Error, Result};
 
@@ -17,7 +17,7 @@ use crate::web::{Error, Result};
 /// It never rejects: the outcome, `Result<Ctx>`, is stored in the request extensions,
 /// so public routes can ignore it and protected routes can report the exact failure.
 pub async fn mw_ctx_resolver(
-    State(mc): State<ModelController>,
+    State(mc): State<ModelManager>,
     mut req: Request,
     next: Next,
 ) -> Response {
@@ -41,7 +41,7 @@ pub async fn mw_require_auth(ctx: Result<Ctx>, req: Request, next: Next) -> Resu
 }
 
 /// Build a `Ctx` from a valid, unexpired JWT in `Authorization: Bearer <token>`.
-fn resolve_ctx(mc: &ModelController, headers: &HeaderMap) -> Result<Ctx> {
+fn resolve_ctx(mc: &ModelManager, headers: &HeaderMap) -> Result<Ctx> {
     let header = headers
         .get(AUTHORIZATION)
         .ok_or(Error::AuthFailNoAuthHeader)?

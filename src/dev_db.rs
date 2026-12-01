@@ -16,7 +16,7 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection};
 use tracing::info;
 
 use crate::config::Config;
-use crate::model::ModelController;
+use crate::model::ModelManager;
 use crate::model::ticket::TicketForCreate;
 use crate::model::user::UserForCreate;
 
@@ -188,7 +188,7 @@ async fn migrate_up_all(pool: &PgPool) -> Result<i64> {
 // endregion: --- Migrations
 
 async fn seed(cfg: &Config) -> Result<()> {
-    let mc = ModelController::new(cfg.clone()).await?;
+    let mc = ModelManager::new(cfg.clone()).await?;
     for (username, password) in SEED_USERS {
         mc.mm
             .user
