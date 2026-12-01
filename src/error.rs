@@ -135,21 +135,49 @@ mod tests {
         let msg = || "internal detail".to_string();
         let cases: Vec<(Error, StatusCode, &str)> = vec![
             // -- Login
-            (web::Error::LoginFail.into(), StatusCode::UNAUTHORIZED, "LOGIN_FAIL"),
+            (
+                web::Error::LoginFail.into(),
+                StatusCode::UNAUTHORIZED,
+                "LOGIN_FAIL",
+            ),
             // -- Auth
-            (web::Error::AuthFailNoAuthHeader.into(), StatusCode::UNAUTHORIZED, "NO_AUTH"),
-            (web::Error::AuthTokenInvalidFormat.into(), StatusCode::UNAUTHORIZED, "NO_AUTH"),
-            (web::Error::AuthTokenExpired.into(), StatusCode::UNAUTHORIZED, "NO_AUTH"),
-            (web::Error::AuthFailCtxNotInRequestExt.into(), StatusCode::UNAUTHORIZED, "NO_AUTH"),
+            (
+                web::Error::AuthFailNoAuthHeader.into(),
+                StatusCode::UNAUTHORIZED,
+                "NO_AUTH",
+            ),
+            (
+                web::Error::AuthTokenInvalidFormat.into(),
+                StatusCode::UNAUTHORIZED,
+                "NO_AUTH",
+            ),
+            (
+                web::Error::AuthTokenExpired.into(),
+                StatusCode::UNAUTHORIZED,
+                "NO_AUTH",
+            ),
+            (
+                web::Error::AuthFailCtxNotInRequestExt.into(),
+                StatusCode::UNAUTHORIZED,
+                "NO_AUTH",
+            ),
             // -- Model
-            (model::Error::NotFound { id: id() }.into(), StatusCode::NOT_FOUND, "NOT_FOUND"),
+            (
+                model::Error::NotFound { id: id() }.into(),
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+            ),
             (
                 model::Error::UserAlreadyExists { username: id() }.into(),
                 StatusCode::CONFLICT,
                 "USER_ALREADY_EXISTS",
             ),
             (
-                model::Error::UserGetByUsernameFail { username: id(), msg: msg() }.into(),
+                model::Error::UserGetByUsernameFail {
+                    username: id(),
+                    msg: msg(),
+                }
+                .into(),
                 StatusCode::BAD_REQUEST,
                 "INVALID_PARAMS",
             ),
@@ -174,7 +202,11 @@ mod tests {
         for (error, expected_status, expected_client_error) in cases {
             let (status, client_error) = error.client_status_and_error();
             assert_eq!(status, expected_status, "status of {error:?}");
-            assert_eq!(client_error.as_ref(), expected_client_error, "client error of {error:?}");
+            assert_eq!(
+                client_error.as_ref(),
+                expected_client_error,
+                "client error of {error:?}"
+            );
         }
     }
 }

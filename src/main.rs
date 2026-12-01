@@ -29,7 +29,9 @@ async fn main() -> anyhow::Result<()> {
 /// Completes on Ctrl-C (SIGINT), or on SIGTERM (e.g. `kill`, `cargo watch` restarts).
 async fn shutdown_signal() {
     let ctrl_c = async {
-        tokio::signal::ctrl_c().await.expect("install Ctrl-C handler");
+        tokio::signal::ctrl_c()
+            .await
+            .expect("install Ctrl-C handler");
     };
 
     #[cfg(unix)]

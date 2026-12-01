@@ -1,11 +1,11 @@
-use tracing::debug;
+use crate::Result;
 use crate::model::ModelController;
 use crate::util::{jwt, password};
-use crate::Result;
 use crate::web::Error;
 use axum::extract::State;
 use axum::{Json, Router, routing::post};
 use serde::{Deserialize, Serialize};
+use tracing::debug;
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
@@ -37,7 +37,9 @@ async fn api_login(
     // -- Find the user. Unknown username and wrong password both yield LoginFail,
     //    so the response doesn't reveal which usernames exist.
     let user = mc
-        .get_user_by_username(&payload.username)
+        .mm
+        .user
+        .get_by_username(&payload.username)
         .await
         .map_err(|_| Error::LoginFail)?;
 

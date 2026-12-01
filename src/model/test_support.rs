@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow};
 use uuid::Uuid;
 
 use crate::config::{self, Config, Env};
-use crate::model::{Error, ModelController};
+use crate::model::{Error, ModelController, ModelManager};
 use crate::util::jwt::Claims;
 
 /// A `ModelController` connected to the test database (`DB_URL_TEST`).
@@ -26,6 +26,11 @@ pub async fn new_mc() -> Result<ModelController> {
         .await?;
 
     ModelController::new(cfg).await
+}
+
+/// A `ModelManager` connected to the test database (`DB_URL_TEST`), for the model tests.
+pub async fn new_mm() -> Result<ModelManager> {
+    Ok(new_mc().await?.mm)
 }
 
 /// `prefix` plus a timestamp and a random id, so each run only ever touches its own data.
@@ -90,7 +95,8 @@ pub fn mc_without_db(cfg: Config) -> ModelController {
         .connect_lazy("postgres://localhost/unused")
         .expect("lazy pool");
 
-    ModelController { pg_pool, cfg }
+    let mm = ModelManager::new(pg_pool.clone());
+    ModelController { mm, pg_pool, cfg }
 }
 
 /// An HS256 JWT signed with `cfg.app_secret`, with any `sub` and `exp`

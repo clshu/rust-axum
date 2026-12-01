@@ -1,12 +1,12 @@
-use tracing::debug;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use tracing::debug;
 use uuid::Uuid;
 
 use crate::error::Result;
 use crate::model::ModelController;
-use crate::model::user::{User, UserForCreate};
+use crate::model::user::{UserForCreate, UserRecord};
 
 pub fn routes(mc: ModelController) -> Router {
     Router::new()
@@ -24,10 +24,10 @@ pub fn routes_create_user(mc: ModelController) -> Router {
 pub async fn create_user(
     State(mc): State<ModelController>,
     Json(uc): Json<UserForCreate>,
-) -> Result<Json<User>> {
+) -> Result<Json<UserRecord>> {
     debug!("->> {:<12} - create_user", "HANDLER");
 
-    let user = mc.create_user(&uc).await?;
+    let user = mc.mm.user.create(&uc).await?;
 
     Ok(Json(user))
 }
@@ -35,18 +35,18 @@ pub async fn create_user(
 pub async fn get_user_by_id(
     State(mc): State<ModelController>,
     Path(id): Path<Uuid>,
-) -> Result<Json<User>> {
+) -> Result<Json<UserRecord>> {
     debug!("->> {:<12} - get_user_by_id", "HANDLER");
 
-    let user = mc.get_user_by_id(id).await?;
+    let user = mc.mm.user.get_by_id(id).await?;
 
     Ok(Json(user))
 }
 
-pub async fn list_users(State(mc): State<ModelController>) -> Result<Json<Vec<User>>> {
+pub async fn list_users(State(mc): State<ModelController>) -> Result<Json<Vec<UserRecord>>> {
     debug!("->> {:<12} - list_users", "HANDLER");
 
-    let users = mc.list_users().await?;
+    let users = mc.mm.user.list().await?;
 
     Ok(Json(users))
 }
@@ -54,10 +54,10 @@ pub async fn list_users(State(mc): State<ModelController>) -> Result<Json<Vec<Us
 pub async fn delete_user(
     State(mc): State<ModelController>,
     Path(id): Path<Uuid>,
-) -> Result<Json<User>> {
+) -> Result<Json<UserRecord>> {
     debug!("->> {:<12} - delete_user", "HANDLER");
 
-    let user = mc.delete_user(id).await?;
+    let user = mc.mm.user.delete(id).await?;
 
     Ok(Json(user))
 }

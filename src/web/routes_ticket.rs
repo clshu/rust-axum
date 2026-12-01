@@ -1,13 +1,13 @@
-use tracing::debug;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use tracing::debug;
 use uuid::Uuid;
 
 use crate::ctx::Ctx;
 use crate::error::Result;
 use crate::model::ModelController;
-use crate::model::ticket::{Ticket, TicketForCreate};
+use crate::model::ticket::{TicketForCreate, TicketRecord};
 // use crate::web::AppState;
 
 pub fn routes(mc: ModelController) -> Router {
@@ -22,14 +22,14 @@ pub async fn create_ticket(
     State(mc): State<ModelController>,
     ctx: Ctx,
     Json(tc): Json<TicketForCreate>,
-) -> Result<Json<Ticket>> {
+) -> Result<Json<TicketRecord>> {
     debug!(
         "->> {:<12} - create_ticket user_id:{:?}",
         "HANDLER",
         ctx.user_id()
     );
 
-    let ticket = mc.create_ticket(&tc).await?;
+    let ticket = mc.mm.ticket.create(&tc).await?;
 
     Ok(Json(ticket))
 }
@@ -37,18 +37,18 @@ pub async fn create_ticket(
 pub async fn get_ticket_by_id(
     State(mc): State<ModelController>,
     Path(id): Path<Uuid>,
-) -> Result<Json<Ticket>> {
+) -> Result<Json<TicketRecord>> {
     debug!("->> {:<12} - get_ticket_by_id", "HANDLER");
 
-    let ticket = mc.get_ticket_by_id(id).await?;
+    let ticket = mc.mm.ticket.get_by_id(id).await?;
 
     Ok(Json(ticket))
 }
 
-pub async fn list_tickets(State(mc): State<ModelController>) -> Result<Json<Vec<Ticket>>> {
+pub async fn list_tickets(State(mc): State<ModelController>) -> Result<Json<Vec<TicketRecord>>> {
     debug!("->> {:<12} - list_tickets", "HANDLER");
 
-    let tickets = mc.list_tickets().await?;
+    let tickets = mc.mm.ticket.list().await?;
 
     Ok(Json(tickets))
 }
@@ -56,10 +56,10 @@ pub async fn list_tickets(State(mc): State<ModelController>) -> Result<Json<Vec<
 pub async fn delete_ticket(
     State(mc): State<ModelController>,
     Path(id): Path<Uuid>,
-) -> Result<Json<Ticket>> {
+) -> Result<Json<TicketRecord>> {
     debug!("->> {:<12} - delete_ticket", "HANDLER");
 
-    let ticket = mc.delete_ticket(id).await?;
+    let ticket = mc.mm.ticket.delete(id).await?;
 
     Ok(Json(ticket))
 }

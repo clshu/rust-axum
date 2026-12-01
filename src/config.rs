@@ -32,7 +32,7 @@ pub struct Config {
     pub db_idle_timeout: u64,
     pub db_url: String,
     pub db_url_test: String, // the database the tests use
-    pub web_folder: String, // from .cargo/config.toml
+    pub web_folder: String,  // from .cargo/config.toml
 }
 
 /// Load `.env.local` then `.env` into the process environment.

@@ -93,19 +93,27 @@ mod tests {
             )
             .route(
                 "/not-found",
-                get(async || Err::<(), crate::Error>(model::Error::NotFound { id: "x".into() }.into())),
+                get(async || {
+                    Err::<(), crate::Error>(model::Error::NotFound { id: "x".into() }.into())
+                }),
             )
             .route(
                 "/internal",
                 get(async || {
                     Err::<(), crate::Error>(
-                        model::Error::TicketCreateFail { msg: "db is down".into() }.into(),
+                        model::Error::TicketCreateFail {
+                            msg: "db is down".into(),
+                        }
+                        .into(),
                     )
                 }),
             )
             .nest("/api", private)
             .layer(middleware::map_response(super::mw_response_map))
-            .layer(middleware::from_fn_with_state(mc, web::mw_auth::mw_ctx_resolver))
+            .layer(middleware::from_fn_with_state(
+                mc,
+                web::mw_auth::mw_ctx_resolver,
+            ))
     }
 
     async fn send(path: &str, authorization: Option<&str>) -> (StatusCode, String) {
@@ -127,7 +135,10 @@ mod tests {
         let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .expect("body");
-        (status, String::from_utf8(bytes.to_vec()).expect("utf-8 body"))
+        (
+            status,
+            String::from_utf8(bytes.to_vec()).expect("utf-8 body"),
+        )
     }
 
     /// Check the body is exactly `{"error": {"type": <client_error>, "req_uuid": <uuid>}}`,
@@ -170,7 +181,10 @@ mod tests {
         let (status, body) = send("/internal", None).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         check_error_body(&body, "SERVICE_ERROR");
-        assert!(!body.contains("db is down"), "internal detail leaked: {body}");
+        assert!(
+            !body.contains("db is down"),
+            "internal detail leaked: {body}"
+        );
     }
 
     #[tokio::test]

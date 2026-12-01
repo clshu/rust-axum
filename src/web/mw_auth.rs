@@ -1,4 +1,3 @@
-use tracing::debug;
 use axum::extract::{FromRequestParts, OptionalFromRequestParts, Request, State};
 use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
@@ -6,6 +5,7 @@ use axum::http::request::Parts;
 use axum::middleware::Next;
 use axum::response::Response;
 use jsonwebtoken::errors::ErrorKind;
+use tracing::debug;
 use uuid::Uuid;
 
 use crate::ctx::Ctx;
@@ -158,7 +158,10 @@ mod tests {
         let token = token_with(&other, &Uuid::new_v4().to_string(), now_plus(3600));
 
         let result = resolve_ctx(&mc, &bearer_headers(&token));
-        assert!(matches!(result, Err(Error::AuthTokenInvalidFormat)), "{result:?}");
+        assert!(
+            matches!(result, Err(Error::AuthTokenInvalidFormat)),
+            "{result:?}"
+        );
     }
 
     #[tokio::test]
@@ -167,7 +170,10 @@ mod tests {
         let token = token_with(&mc.cfg, "not-a-uuid", now_plus(3600));
 
         let result = resolve_ctx(&mc, &bearer_headers(&token));
-        assert!(matches!(result, Err(Error::AuthTokenInvalidFormat)), "{result:?}");
+        assert!(
+            matches!(result, Err(Error::AuthTokenInvalidFormat)),
+            "{result:?}"
+        );
     }
 
     #[tokio::test]
@@ -175,7 +181,10 @@ mod tests {
         let mc = mc_without_db(test_config(SECRET));
 
         let result = resolve_ctx(&mc, &HeaderMap::new());
-        assert!(matches!(result, Err(Error::AuthFailNoAuthHeader)), "{result:?}");
+        assert!(
+            matches!(result, Err(Error::AuthFailNoAuthHeader)),
+            "{result:?}"
+        );
     }
 
     #[test]

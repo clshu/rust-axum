@@ -27,7 +27,13 @@ async fn static_dev() -> Result<()> {
 
     // -- Paths with no handler and no file return the 404 page.
     //    `/404.html` included: the page lives outside the web folder, so it is not served as a file.
-    for path in ["/nope", "/a/b/c", "/index.htm", "/404.html", "/api/does-not-exist"] {
+    for path in [
+        "/nope",
+        "/a/b/c",
+        "/index.htm",
+        "/404.html",
+        "/api/does-not-exist",
+    ] {
         let res = hc.do_get(path).await?;
         hc.print(&res).await?;
         check_html(&res, path, StatusCode::NOT_FOUND, &page_404)?;

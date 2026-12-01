@@ -60,7 +60,9 @@ pub async fn init_test(db_url: &str) -> Result<()> {
 /// dropping or reseeding a database with real data.
 fn check_db_name(db_url: &str, suffix: &str) -> Result<String> {
     let opts = PgConnectOptions::from_str(db_url)?;
-    let name = opts.get_database().context("no database name in the DB url")?;
+    let name = opts
+        .get_database()
+        .context("no database name in the DB url")?;
     if !name.ends_with(suffix) {
         bail!("refusing to set up database {name:?}: its name must end with {suffix:?}");
     }
@@ -70,7 +72,10 @@ fn check_db_name(db_url: &str, suffix: &str) -> Result<String> {
 /// Create the database of `db_url`, if it does not exist.
 async fn ensure_database(db_url: &str) -> Result<()> {
     let opts = PgConnectOptions::from_str(db_url)?;
-    let name = opts.get_database().context("no database name in the DB url")?.to_string();
+    let name = opts
+        .get_database()
+        .context("no database name in the DB url")?
+        .to_string();
 
     // Connect to the `postgres` maintenance database of the same server.
     let mut conn = PgConnection::connect_with(&opts.clone().database("postgres")).await?;
@@ -111,7 +116,10 @@ fn migrations() -> Result<Vec<Migration>> {
     let mut migrations = Vec::new();
     for entry in std::fs::read_dir(MIGRATIONS_DIR).context(MIGRATIONS_DIR)? {
         let path = entry?.path();
-        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
         let Some(base) = file_name.strip_suffix(".up.sql") else {
             continue;
         };
@@ -155,7 +163,9 @@ async fn apply(pool: &PgPool, file: &Path, new_version: Option<i64>) -> Result<(
         .execute(&mut *tx)
         .await
         .with_context(|| format!("run {}", file.display()))?;
-    sqlx::query("DELETE FROM schema_migrations").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM schema_migrations")
+        .execute(&mut *tx)
+        .await?;
     if let Some(version) = new_version {
         sqlx::query("INSERT INTO schema_migrations (version, dirty) VALUES ($1, false)")
             .bind(version)
@@ -175,20 +185,26 @@ async fn migrate_up_all(pool: &PgPool) -> Result<i64> {
     Ok(current)
 }
 
-
 // endregion: --- Migrations
 
 async fn seed(cfg: &Config) -> Result<()> {
     let mc = ModelController::new(cfg.clone()).await?;
     for (username, password) in SEED_USERS {
-        mc.create_user(&UserForCreate {
-            username: username.to_string(),
-            password: password.to_string(),
-        })
-        .await?;
+        mc.mm
+            .user
+            .create(&UserForCreate {
+                username: username.to_string(),
+                password: password.to_string(),
+            })
+            .await?;
     }
     for title in SEED_TICKETS {
-        mc.create_ticket(&TicketForCreate { title: title.to_string() }).await?;
+        mc.mm
+            .ticket
+            .create(&TicketForCreate {
+                title: title.to_string(),
+            })
+            .await?;
     }
     mc.pg_pool.close().await;
     Ok(())
